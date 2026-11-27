@@ -51,6 +51,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE}/#how`,          lastModified: now, changeFrequency: 'monthly', priority: 0.6 },
     { url: `${SITE}/#commission`,   lastModified: now, changeFrequency: 'monthly', priority: 0.6 },
     { url: `${SITE}/#faq`,          lastModified: now, changeFrequency: 'monthly', priority: 0.6 },
+    { url: `${SITE}/exemples/aura-anc`, lastModified: now, changeFrequency: 'monthly', priority: 0.5 },
+    { url: `${SITE}/exemples/nova-buds`, lastModified: now, changeFrequency: 'monthly', priority: 0.5 },
+    { url: `${SITE}/exemples/luma`, lastModified: now, changeFrequency: 'monthly', priority: 0.5 },
   ];
 
   // Dynamic customer-facing routes — every published shop + its pages

@@ -145,15 +145,11 @@ router.post('/cinetpay', (req, res) => handlePaymentWebhook('cinetpay', req, res
  * POST /api/webhooks/stripe
  *
  * Uniquement utilisé pour les top-ups wallet (Stripe Checkout hosted).
- * Nécessite le raw body pour vérifier la signature — d'où le middleware
- * `express.raw()` ciblé, monté AVANT les express.json/urlencoded plus haut
- * dans le fichier via une seconde route dédiée.
- *
- * Env : STRIPE_WEBHOOK_SECRET obligatoire (dashboard → Développeurs → Webhooks).
+ * La signature est vérifiée sur les octets bruts conservés par le parser JSON
+ * (`req.rawBody`). Env : STRIPE_WEBHOOK_SECRET.
  */
 router.post(
   '/stripe',
-  express.raw({ type: 'application/json', limit: '1mb' }),
   async (req: Request, res: Response): Promise<void> => {
     const secret = getStripeWebhookSecret();
     if (!secret) {
@@ -166,11 +162,17 @@ router.post(
       return;
     }
 
+    const raw = (req as Request & { rawBody?: Buffer }).rawBody;
+    if (!raw || !Buffer.isBuffer(raw)) {
+      res.status(400).json({ error: 'Raw body missing' });
+      return;
+    }
+
     let event: { type: string; data: { object: Record<string, unknown> } };
     try {
       const Stripe = (await import('stripe')).default;
       const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || '');
-      event = stripe.webhooks.constructEvent(req.body as Buffer, sig, secret) as unknown as typeof event;
+      event = stripe.webhooks.constructEvent(raw, sig, secret) as unknown as typeof event;
     } catch (err) {
       console.warn('[webhook stripe] signature check failed:', (err as Error).message);
       res.status(400).json({ error: 'Invalid signature' });

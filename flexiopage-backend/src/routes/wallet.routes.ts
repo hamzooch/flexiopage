@@ -19,8 +19,9 @@ import { WalletTopUp } from '../models/WalletTopUp.model';
 import {
   initiateTopUp,
   availableGatewaysForUser,
-  quoteCinetPayTopUp,
+  quoteTopUp,
   settleTopUp,
+  confirmStripeTopUp,
   type TopUpGatewayChoice,
 } from '../services/topup.service';
 import { CinetPayProvider } from '../services/payment/cinetpay.service';
@@ -494,6 +495,7 @@ router.get('/top-up/gateways', async (req: AuthRequest, res: Response): Promise<
     gateways,
     inputCurrency: (store?.settings?.currency || 'USD').toUpperCase(),
     cinetpayReady: gateways.includes('cinetpay'),
+    stripeReady: gateways.includes('stripe'),
     minAmount: 100,
     maxAmount: 2_500_000,
   });
@@ -501,15 +503,16 @@ router.get('/top-up/gateways', async (req: AuthRequest, res: Response): Promise<
 
 /**
  * GET /api/wallet/top-up/quote?amount=&bucket=
- * Aperçu : montant saisi (devise boutique) → encaissement CinetPay → crédit solde.
+ * Aperçu : montant saisi (devise boutique) → encaissement Stripe ou CinetPay → crédit solde.
  */
 router.get('/top-up/quote', async (req: AuthRequest, res: Response): Promise<void> => {
   const user = req.user;
   if (!user) { res.status(401).json({ error: 'Unauthorized' }); return; }
   const amount = Number(req.query.amount);
   const bucket = req.query.bucket === 'ai' ? 'ai' : 'main';
+  const gateway = req.query.gateway === 'stripe' ? 'stripe' : 'cinetpay';
   try {
-    const quote = await quoteCinetPayTopUp(user, amount, bucket);
+    const quote = await quoteTopUp(user, amount, bucket, gateway);
     res.json(quote);
   } catch (err) {
     res.status(400).json({ error: (err as Error).message || 'Devis impossible' });
@@ -563,6 +566,15 @@ router.get('/top-up/:id', async (req: AuthRequest, res: Response): Promise<void>
   }
   const topUp = await WalletTopUp.findOne({ _id: req.params.id, userId: user._id });
   if (!topUp) { res.status(404).json({ error: 'Not found' }); return; }
+
+  if (topUp.status === 'pending' && topUp.gateway === 'stripe' && topUp.gatewayTxId) {
+    const paid = await confirmStripeTopUp(String(topUp._id), topUp.gatewayTxId);
+    if (paid) {
+      const refreshed = await WalletTopUp.findById(topUp._id).lean();
+      res.json({ topUp: refreshed });
+      return;
+    }
+  }
 
   // Poll actif côté CinetPay : évite de compter uniquement sur le webhook
   // (utile si le webhook a été raté ou est en retard).

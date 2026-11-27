@@ -37,7 +37,11 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Dans quels pays opérez-vous ?',
-    a: "16 pays : Sénégal, Côte d'Ivoire, Mali, Burkina Faso, Bénin, Togo, Guinée, Niger, Gambie, Ghana, Nigeria, Cameroun, Maroc, Tunisie, Algérie, Libye.",
+    // Le chiffre est reconstruit depuis la source de vérité unique
+    // (`COUNTRIES_COUNT`) pour qu'il reste aligné avec le marquee et la
+    // FAQ visible côté UI. La liste des noms reste figée en FR ici : ce
+    // bloc n'est consommé que par Google pour les rich-results.
+    a: `${COUNTRIES_COUNT} pays : Sénégal, Côte d'Ivoire, Mali, Burkina Faso, Bénin, Togo, Guinée, Niger, Gambie, Ghana, Nigeria, Cameroun, Maroc, Tunisie, Algérie, Libye.`,
   },
   {
     q: 'Puis-je vendre des produits digitaux ?',
@@ -66,6 +70,8 @@ import {
   X,
 } from 'lucide-react';
 import { useLangStore, LANGUAGES, useT, isRtl } from '@/lib/i18n';
+import { COUNTRIES, COUNTRIES_COUNT } from '@/lib/constants/countries';
+import { SHOWCASE_PRODUCTS, discountPct, formatCfa } from '@/data/showcase-products';
 
 /**
  * `ArrowRight` de lucide pointe vers la droite → en RTL (arabe) l'utilisateur
@@ -319,6 +325,7 @@ function RevealWords({ text, className = '', delay = 0 }: { text: string; classN
 // Les libellés viennent du dico i18n — on garde ici seulement les hrefs +
 // la clé i18n associée. Le rendu résout la clé via `useT()` à chaque frame.
 const NAV_LINKS = [
+  { href: '#exemples', key: 'landing.nav.examples' },
   { href: '#features', key: 'landing.nav.features' },
   { href: '#commission', key: 'landing.nav.pricing' },
   { href: '#faq', key: 'landing.nav.faq' },
@@ -607,9 +614,9 @@ function MobileLangButton({ lang, onSelect }: { lang: typeof LANGUAGES[number]; 
  * `labelKey` est résolu au rendu via `useT()` pour supporter FR / EN / AR.
  */
 const HERO_STATS: { value: string; labelKey: 'landing.hero.stat1Label' | 'landing.hero.stat2Label' | 'landing.hero.stat3Label' }[] = [
-  { value: '500+', labelKey: 'landing.hero.stat1Label' },
-  { value: '12',   labelKey: 'landing.hero.stat2Label' },
-  { value: '4.8★', labelKey: 'landing.hero.stat3Label' },
+  { value: '500+',                      labelKey: 'landing.hero.stat1Label' },
+  { value: String(COUNTRIES_COUNT),     labelKey: 'landing.hero.stat2Label' },
+  { value: '4.8★',                      labelKey: 'landing.hero.stat3Label' },
 ];
 
 function Hero() {
@@ -626,12 +633,11 @@ function Hero() {
           backgroundSize: '56px 56px',
         }}
       />
-      <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(280px,0.9fr)] lg:gap-14">
       <motion.div
         initial="hidden"
         animate="show"
         variants={staggerContainer}
-        className="mx-auto max-w-xl text-center lg:mx-0 lg:max-w-none lg:text-start"
+        className="mx-auto max-w-xl text-center lg:mx-0 lg:max-w-2xl lg:text-start"
       >
         <motion.h1
           variants={fadeUp}
@@ -709,89 +715,81 @@ function Hero() {
         </motion.p>
       </motion.div>
 
-      <motion.div
-        initial={{ opacity: 0, y: 28 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.7, delay: 0.2, ease: [0.21, 0.61, 0.35, 1] }}
-        className="relative mx-auto w-full max-w-md lg:mx-0 lg:max-w-none lg:justify-self-end"
-      >
-        <motion.div
-          animate={reduceMotion ? undefined : { y: [0, -6, 0] }}
-          transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
-        >
-          <HeroScreenMock />
-        </motion.div>
-      </motion.div>
-      </div>
+      <HeroProductRow reduceMotion={!!reduceMotion} />
     </section>
   );
 }
 
-const EXAMPLE_CAFTAN = [
-  'https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=400&q=80',
-  'https://images.unsplash.com/photo-1566174053879-31528523f8ae?auto=format&fit=crop&w=400&q=80',
-  'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?auto=format&fit=crop&w=400&q=80',
-  'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=400&q=80',
-];
-
-function HeroScreenMock() {
-  const { t } = useT();
-  const reduceMotion = useReducedMotion();
+function HeroProductRow({ reduceMotion }: { reduceMotion: boolean }) {
+  const { t, lang } = useT();
   return (
-    <div className="relative">
-      <div className="absolute -inset-8 -z-10 rounded-full bg-gradient-to-br from-amber-400/30 via-orange-500/10 to-transparent blur-3xl" aria-hidden />
-      <div className="overflow-hidden rounded-[28px] border border-border/70 bg-card shadow-[0_28px_70px_-36px_rgba(15,23,42,0.55)]">
-        <div className="relative aspect-[5/4] overflow-hidden">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={EXAMPLE_CAFTAN[0]} alt="" className="absolute inset-0 h-full w-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-black/10" />
-          <div className="absolute start-3 top-3 inline-flex items-center rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-semibold text-foreground shadow-sm">
-            −25%
-          </div>
-          <div className="absolute end-3 top-3 inline-flex items-center gap-1 rounded-full bg-black/40 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur">
-            <Wallet className="h-3 w-3" /> {t('landing.heroMock.cash')}
-          </div>
-          <div className="absolute inset-x-4 bottom-4 text-white">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/75">{t('landing.heroMock.category')}</div>
-            <div className="mt-1 text-2xl font-semibold tracking-tight">{t('landing.heroMock.name')}</div>
-          </div>
-        </div>
-
-        <div className="space-y-4 p-4 sm:p-5">
-          <div className="flex items-end justify-between gap-3">
-            <p className="text-xs text-muted-foreground">{t('landing.heroMock.desc')}</p>
-            <div className="shrink-0 text-end">
-              <div className="text-lg font-semibold tracking-tight text-foreground">45 000</div>
-              <div className="text-[11px] text-muted-foreground line-through">60 000 F CFA</div>
-            </div>
-          </div>
-          <div className="flex gap-2">
-            {EXAMPLE_CAFTAN.slice(1).map((src) => (
-              <div key={src} className="h-12 w-12 overflow-hidden rounded-xl ring-1 ring-border">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={src} alt="" className="h-full w-full object-cover" />
-              </div>
-            ))}
-          </div>
-          <div className="space-y-2 rounded-2xl bg-muted/60 p-3">
-            <div className="text-xs font-semibold">{t('landing.heroMock.formTitle')}</div>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="h-8 rounded-lg bg-card ring-1 ring-border/70" />
-              <div className="h-8 rounded-lg bg-card ring-1 ring-border/70" />
-            </div>
+    <div id="exemples" className="relative mt-12 scroll-mt-24 sm:mt-16">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-8 -top-6 -z-10 h-32 rounded-full bg-gradient-to-r from-sky-400/25 via-orange-400/20 to-emerald-400/25 blur-3xl"
+      />
+      <div className="grid grid-cols-3 items-stretch gap-2 sm:gap-4 lg:gap-6">
+        {SHOWCASE_PRODUCTS.map((product, index) => {
+          const off = discountPct(product.price, product.compareAt);
+          return (
             <motion.div
-              animate={reduceMotion ? undefined : { boxShadow: [
-                '0 0 0 0 rgba(249, 115, 22, 0.35)',
-                '0 0 0 8px rgba(249, 115, 22, 0)',
-              ] }}
-              transition={{ duration: 2.2, repeat: Infinity, ease: 'easeOut', delay: 1.2 }}
-              className="grid h-10 place-items-center rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-sm font-semibold text-white"
+              key={product.slug}
+              initial={reduceMotion ? false : { opacity: 0, y: 48 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, delay: 0.22 + index * 0.14, ease: [0.21, 0.61, 0.35, 1] }}
             >
-              {t('landing.heroMock.cta')}
+              <motion.div
+                className="h-full"
+                animate={reduceMotion ? undefined : { y: [0, -8, 0] }}
+                transition={{
+                  duration: 5.4 + index * 0.7,
+                  repeat: Infinity,
+                  ease: 'easeInOut',
+                  delay: 0.9 + index * 0.45,
+                }}
+              >
+                <Link
+                  href={`/exemples/${product.slug}`}
+                  className="group flex h-full flex-col overflow-hidden rounded-[22px] border border-border/70 bg-card shadow-[0_24px_60px_-36px_rgba(15,23,42,0.5)] transition-transform duration-300 hover:-translate-y-1.5 hover:shadow-[0_28px_50px_-28px_rgba(249,115,22,0.45)] sm:rounded-[28px]"
+                >
+                  <div className="relative aspect-[3/4] overflow-hidden bg-slate-950 sm:aspect-[5/4]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={product.images[0]}
+                      alt=""
+                      className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/10" />
+                    <div className="absolute start-2 top-2 rounded-full bg-white/95 px-1.5 py-0.5 text-[9px] font-semibold text-foreground sm:start-3 sm:top-3 sm:px-2.5 sm:py-1 sm:text-[10px]">
+                      −{off}%
+                    </div>
+                    <div className="absolute end-2 top-2 hidden items-center gap-1 rounded-full bg-black/40 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur sm:end-3 sm:top-3 sm:inline-flex">
+                      <Wallet className="h-3 w-3" /> {t('landing.heroMock.cash')}
+                    </div>
+                    <div className="absolute inset-x-2 bottom-2 text-white sm:inset-x-4 sm:bottom-4">
+                      <div className="hidden text-[10px] font-semibold uppercase tracking-[0.16em] text-white/75 sm:block">
+                        {product.category[lang]}
+                      </div>
+                      <div className="truncate text-sm font-semibold tracking-tight sm:mt-1 sm:text-2xl">{product.name}</div>
+                    </div>
+                  </div>
+                  <div className="flex flex-1 flex-col gap-2 p-2 sm:gap-4 sm:p-5">
+                    <div className="flex items-end justify-between gap-1 sm:gap-3">
+                      <p className="hidden text-xs leading-relaxed text-muted-foreground sm:block">{product.card[lang]}</p>
+                      <div className="shrink-0 text-start sm:text-end">
+                        <div className="text-xs font-semibold tracking-tight sm:text-lg">{formatCfa(product.price)}</div>
+                        <div className="text-[9px] text-muted-foreground line-through sm:text-[11px]">{formatCfa(product.compareAt)}</div>
+                      </div>
+                    </div>
+                    <div className="mt-auto hidden h-10 place-items-center rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-sm font-semibold text-white sm:grid">
+                      {t('landing.showcase.cta')}
+                    </div>
+                  </div>
+                </Link>
+              </motion.div>
             </motion.div>
-          </div>
-        </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -805,7 +803,7 @@ function SocialProofBar() {
   const stats = [
     { value: 0, suffix: '€', label: t('landing.stats.subscription'), customFormat: () => '0 €' },
     { value: 5, suffix: 'min', label: t('landing.stats.openShop'), customFormat: (n: number) => `< ${n} min` },
-    { value: 16, suffix: 'pays', label: t('landing.stats.countries'), customFormat: (n: number) => `${n} ${t('landing.stats.countriesUnit')}` },
+    { value: COUNTRIES_COUNT, suffix: 'pays', label: t('landing.stats.countries'), customFormat: (n: number) => `${n} ${t('landing.stats.countriesUnit')}` },
     { value: 24, suffix: '/7', label: t('landing.stats.support'), customFormat: (n: number) => `${n}/7` },
   ];
   return (
@@ -820,46 +818,27 @@ function SocialProofBar() {
   );
 }
 
-// Liste des pays affichés dans le marquee. On garde uniquement le drapeau + la
-// clé i18n ici ; le nom localisé est résolu au rendu via `useT()` — permet à
-// la bannière de bascule instantanément entre FR / EN / AR.
-const MARQUEE_COUNTRIES = [
-  { flag: '🇸🇳', key: 'landing.countries.SN' },
-  { flag: '🇨🇮', key: 'landing.countries.CI' },
-  { flag: '🇲🇱', key: 'landing.countries.ML' },
-  { flag: '🇧🇫', key: 'landing.countries.BF' },
-  { flag: '🇧🇯', key: 'landing.countries.BJ' },
-  { flag: '🇹🇬', key: 'landing.countries.TG' },
-  { flag: '🇬🇳', key: 'landing.countries.GN' },
-  { flag: '🇳🇪', key: 'landing.countries.NE' },
-  { flag: '🇬🇲', key: 'landing.countries.GM' },
-  { flag: '🇬🇭', key: 'landing.countries.GH' },
-  { flag: '🇳🇬', key: 'landing.countries.NG' },
-  { flag: '🇨🇲', key: 'landing.countries.CM' },
-  { flag: '🇲🇦', key: 'landing.countries.MA' },
-  { flag: '🇹🇳', key: 'landing.countries.TN' },
-  { flag: '🇩🇿', key: 'landing.countries.DZ' },
-  { flag: '🇱🇾', key: 'landing.countries.LY' },
-] as const;
-
 function CountryMarquee() {
   const { t } = useT();
   const reduceMotion = useReducedMotion();
-  // Duplicate the list so the -50% translate loop is seamless.
-  const track = [...MARQUEE_COUNTRIES, ...MARQUEE_COUNTRIES];
+  // Source de vérité : `src/lib/constants/countries.ts`. Duplication (x2)
+  // de la liste pour que la boucle `translateX(-50%)` reste fluide et
+  // sans saut visible. En reduced-motion, on affiche la liste une seule
+  // fois, statique et centrée.
+  const track = [...COUNTRIES, ...COUNTRIES];
   return (
     <div
       className="relative overflow-hidden border-b border-border/40 py-3 [mask-image:linear-gradient(to_right,transparent,black_10%,black_90%,transparent)]"
       aria-label={t('landing.stats.marqueeAria')}
     >
       <div className={reduceMotion ? 'flex justify-center gap-8' : 'flex w-max gap-8 animate-marquee will-change-transform'}>
-        {(reduceMotion ? MARQUEE_COUNTRIES : track).map((c, i) => (
+        {(reduceMotion ? COUNTRIES : track).map((c, i) => (
           <div
-            key={`${c.key}-${i}`}
+            key={`${c.code}-${i}`}
             className="flex shrink-0 items-center gap-2 text-xs font-medium text-muted-foreground/80 sm:text-sm"
           >
             <span className="text-base sm:text-lg" aria-hidden>{c.flag}</span>
-            <span>{t(c.key)}</span>
+            <span>{t(c.i18nKey)}</span>
           </div>
         ))}
       </div>
@@ -928,7 +907,10 @@ function Features() {
     {
       icon: Globe,
       title: t('landing.features.item5Title'),
-      desc: t('landing.features.item5Desc'),
+      // `{count}` → nombre réel de pays opérationnels (source unique :
+      // `src/lib/constants/countries.ts`). Le même placeholder vit dans
+      // les 3 traductions (FR / EN / AR).
+      desc: t('landing.features.item5Desc').replace('{count}', String(COUNTRIES_COUNT)),
       gradient: 'from-rose-500 to-fuchsia-600',
     },
     {
@@ -1468,7 +1450,9 @@ function Faq() {
   const items = [
     { q: t('landing.faq.q1'), a: t('landing.faq.a1') },
     { q: t('landing.faq.q2'), a: t('landing.faq.a2') },
-    { q: t('landing.faq.q3'), a: t('landing.faq.a3') },
+    // `{count}` interpolé avec `COUNTRIES_COUNT` pour que la réponse
+    // suive automatiquement la constante.
+    { q: t('landing.faq.q3'), a: t('landing.faq.a3').replace('{count}', String(COUNTRIES_COUNT)) },
     { q: t('landing.faq.q4'), a: t('landing.faq.a4') },
   ];
   return (

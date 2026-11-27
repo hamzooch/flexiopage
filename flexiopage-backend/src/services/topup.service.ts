@@ -17,7 +17,7 @@ import { Store } from '../models/Store.model';
 import { WalletTopUp, type TopUpBucket, type TopUpGateway } from '../models/WalletTopUp.model';
 import { getSettings, DEFAULT_AI_PRICING } from '../models/Settings.model';
 import { credit, usdToTokens, usdToTokensRate } from './wallet.service';
-import { createStripeCheckoutSession, isStripeEnabled } from './payment.service';
+import { createStripeCheckoutSession, isStripeCheckoutPaid, isStripeEnabled } from './payment.service';
 import { CinetPayProvider } from './payment/cinetpay.service';
 
 /** Devises acceptées par l'API CinetPay. */
@@ -70,25 +70,48 @@ export interface CinetPayQuote {
   tokens?: number;
 }
 
+const STRIPE_MIN_USD = 0.5;
+
 /**
- * Ce que le vendeur paie sur CinetPay, et ce que son solde reçoit.
- * Le montant saisi est dans la devise de sa boutique. Si CinetPay ne
- * l'accepte pas (ex. TND), on convertit en XOF. Le solde principal est
- * crédité en USD ; le solde IA reçoit les tokens correspondants.
+ * Ce que le vendeur paie, et ce que son solde reçoit.
+ * Le montant saisi est dans la devise de sa boutique.
+ *   - Stripe encaisse l'équivalent en USD (carte).
+ *   - CinetPay encaisse en devise locale, ou en XOF si la devise n'est pas
+ *     acceptée (ex. TND).
+ * Le solde boutique est crédité en USD ; le solde IA reçoit les tokens.
  */
-export async function quoteCinetPayTopUp(
+export async function quoteTopUp(
   user: IUser,
   amount: number,
   bucket: TopUpBucket,
+  gateway: TopUpGateway,
 ): Promise<CinetPayQuote> {
   if (!Number.isFinite(amount) || amount <= 0) throw new Error('Montant invalide');
-  if (!new CinetPayProvider().isConfigured()) {
-    throw new Error('CinetPay n\'est pas activé sur la plateforme');
-  }
 
   const inputCurrency = (await primaryCurrency(user)).toUpperCase();
   const rates = await fxRates();
   const unitsRaw = toSoldeUnits(amount, inputCurrency, rates);
+  const country = (await primaryCountry(user)) || (gateway === 'stripe' ? 'US' : 'CI');
+
+  if (gateway === 'stripe') {
+    if (!isStripeEnabled()) throw new Error('Stripe n\'est pas activé sur la plateforme');
+    const usdAmount = Math.round(unitsRaw * 100) / 100;
+    if (usdAmount < STRIPE_MIN_USD) {
+      throw new Error(`Le minimum carte est ${STRIPE_MIN_USD.toLocaleString('fr-FR')} USD`);
+    }
+    return withAiTokens({
+      inputAmount: amount,
+      inputCurrency,
+      chargeAmount: usdAmount,
+      chargeCurrency: 'USD',
+      country,
+      usdAmount,
+    }, bucket);
+  }
+
+  if (!new CinetPayProvider().isConfigured()) {
+    throw new Error('CinetPay n\'est pas activé sur la plateforme');
+  }
 
   const chargeCurrency = CINETPAY_CURRENCIES.has(inputCurrency) ? inputCurrency : 'XOF';
   const chargeRaw = chargeCurrency === inputCurrency
@@ -106,21 +129,30 @@ export async function quoteCinetPayTopUp(
   const usdAmount = Math.round(toSoldeUnits(chargeAmount, chargeCurrency, rates) * 100) / 100;
   if (usdAmount <= 0) throw new Error('Montant trop faible après conversion');
 
-  const country = cinetpayCountry(await primaryCountry(user));
-  const quote: CinetPayQuote = {
+  return withAiTokens({
     inputAmount: amount,
     inputCurrency,
     chargeAmount,
     chargeCurrency,
-    country,
+    country: cinetpayCountry(country),
     usdAmount,
-  };
-  if (bucket === 'ai') {
-    const tokens = await usdToTokens(usdAmount);
-    if (tokens <= 0) throw new Error('Montant trop faible pour créditer un token IA');
-    quote.tokens = tokens;
-  }
-  return quote;
+  }, bucket);
+}
+
+async function withAiTokens(quote: CinetPayQuote, bucket: TopUpBucket): Promise<CinetPayQuote> {
+  if (bucket !== 'ai') return quote;
+  const tokens = await usdToTokens(quote.usdAmount);
+  if (tokens <= 0) throw new Error('Montant trop faible pour créditer un token IA');
+  return { ...quote, tokens };
+}
+
+/** @deprecated Utiliser quoteTopUp(..., 'cinetpay'). Conservé pour les appelants existants. */
+export async function quoteCinetPayTopUp(
+  user: IUser,
+  amount: number,
+  bucket: TopUpBucket,
+): Promise<CinetPayQuote> {
+  return quoteTopUp(user, amount, bucket, 'cinetpay');
 }
 
 /**
@@ -138,8 +170,6 @@ export async function initiateTopUp(args: InitiateTopUpArgs): Promise<InitiateTo
   const { user } = args;
   if (args.amount <= 0) throw new Error('Montant invalide');
 
-  const currency = (args.currency || (await primaryCurrency(user)) || 'USD').toUpperCase();
-
   // Résolution du gateway. CinetPay d'abord : c'est le rail de recharge.
   let gateway: TopUpGateway;
   if (args.gateway === 'auto') {
@@ -152,13 +182,7 @@ export async function initiateTopUp(args: InitiateTopUpArgs): Promise<InitiateTo
     gateway = args.gateway;
   }
 
-  const cinetpayQuote = gateway === 'cinetpay'
-    ? await quoteCinetPayTopUp(user, args.amount, args.bucket)
-    : null;
-
-  if (gateway === 'stripe' && !isStripeEnabled()) {
-    throw new Error('Stripe n\'est pas configuré côté plateforme');
-  }
+  const quote = await quoteTopUp(user, args.amount, args.bucket, gateway);
 
   // Reference unique — sert d'idempotence côté wallet ET d'id de recherche
   // dans les webhooks. Max 30 chars pour compat CinetPay.
@@ -169,10 +193,10 @@ export async function initiateTopUp(args: InitiateTopUpArgs): Promise<InitiateTo
   // le pending qui expirera via TTL).
   const topUp = await WalletTopUp.create({
     userId: user._id,
-    amount: cinetpayQuote ? cinetpayQuote.chargeAmount : args.amount,
-    currency: cinetpayQuote ? cinetpayQuote.chargeCurrency : currency,
-    usdAmount: cinetpayQuote?.usdAmount,
-    paymentCountry: cinetpayQuote?.country,
+    amount: quote.chargeAmount,
+    currency: quote.chargeCurrency,
+    usdAmount: quote.usdAmount,
+    paymentCountry: quote.country,
     bucket: args.bucket,
     gateway,
     gatewayReference,
@@ -187,8 +211,8 @@ export async function initiateTopUp(args: InitiateTopUpArgs): Promise<InitiateTo
   try {
     if (gateway === 'stripe') {
       const session = await createStripeCheckoutSession({
-        amount: args.amount,
-        currency,
+        amount: quote.chargeAmount,
+        currency: 'USD',
         clientReference: gatewayReference,
         productName: `Recharge solde FlexioPage (${args.bucket === 'ai' ? 'IA' : 'principal'})`,
         customerEmail: user.email,
@@ -207,9 +231,9 @@ export async function initiateTopUp(args: InitiateTopUpArgs): Promise<InitiateTo
       // cinetpay
       const result = await new CinetPayProvider().initTopUpPayment({
         merchantReference: gatewayReference,
-        amount: cinetpayQuote!.chargeAmount,
-        currency: cinetpayQuote!.chargeCurrency,
-        country: cinetpayQuote!.country,
+        amount: quote.chargeAmount,
+        currency: quote.chargeCurrency,
+        country: quote.country,
         vendorEmail: user.email,
         vendorName: user.name,
         successUrl,
@@ -230,11 +254,17 @@ export async function initiateTopUp(args: InitiateTopUpArgs): Promise<InitiateTo
     topUpId: String(topUp._id),
     checkoutUrl: topUp.checkoutUrl!,
     gateway,
-    amount: cinetpayQuote ? cinetpayQuote.chargeAmount : args.amount,
-    currency: cinetpayQuote ? cinetpayQuote.chargeCurrency : currency,
-    usdAmount: cinetpayQuote?.usdAmount,
-    tokens: cinetpayQuote?.tokens,
+    amount: quote.chargeAmount,
+    currency: quote.chargeCurrency,
+    usdAmount: quote.usdAmount,
+    tokens: quote.tokens,
   };
+}
+
+/** Confirme un paiement Stripe déjà encaissé et crédite le wallet. */
+export async function confirmStripeTopUp(topUpId: string, sessionId: string): Promise<boolean> {
+  if (!sessionId || !(await isStripeCheckoutPaid(sessionId))) return false;
+  return settleTopUp(topUpId);
 }
 
 /**
@@ -312,7 +342,7 @@ async function fxRates(): Promise<Record<string, number>> {
   };
 }
 
-function toSoldeUnits(amount: number, currency: string, rates: Record<string, number>): number {
+export function toSoldeUnits(amount: number, currency: string, rates: Record<string, number>): number {
   const perUnit = SOLDE_UNITS[currency];
   if (perUnit) return amount / perUnit;
   if (currency === 'USD') return amount;

@@ -119,6 +119,7 @@ const DICTIONARY = {
 
   // ─── LANDING PAGE (/) ───────────────────────────────────────────────
   // Navbar
+  'landing.nav.examples': { fr: 'Exemples', en: 'Examples', ar: 'أمثلة' },
   'landing.nav.features': { fr: 'Fonctionnalités', en: 'Features', ar: 'المميزات' },
   'landing.nav.pricing': { fr: 'Tarifs', en: 'Pricing', ar: 'الأسعار' },
   'landing.nav.faq': { fr: 'FAQ', en: 'FAQ', ar: 'الأسئلة الشائعة' },
@@ -172,19 +173,19 @@ const DICTIONARY = {
   // Hero mock (fake shop preview)
   'landing.heroMock.cash': { fr: 'Cash', en: 'Cash', ar: 'كاش' },
   'landing.heroMock.category': {
-    fr: 'Caftan Marrakech',
-    en: 'Marrakech Caftan',
-    ar: 'قفطان مراكش',
+    fr: 'Casque Bluetooth',
+    en: 'Bluetooth headphones',
+    ar: 'سماعة بلوتوث',
   },
   'landing.heroMock.name': {
-    fr: 'Soie brodée main',
-    en: 'Hand-embroidered silk',
-    ar: 'حرير مطرز يدويًا',
+    fr: 'Aura ANC',
+    en: 'Aura ANC',
+    ar: 'Aura ANC',
   },
   'landing.heroMock.desc': {
-    fr: 'Coupe ample · livré sous 48h',
-    en: 'Loose cut · delivered in 48 h',
-    ar: 'قصّة فضفاضة · التوصيل خلال 48 ساعة',
+    fr: 'Réduction de bruit · 40 h · livré sous 48h',
+    en: 'Noise cancelling · 40 h · delivered in 48 h',
+    ar: 'عزل الضوضاء · 40 ساعة · التوصيل خلال 48 ساعة',
   },
   'landing.heroMock.formTitle': {
     fr: 'Commande à la livraison',
@@ -192,6 +193,19 @@ const DICTIONARY = {
     ar: 'الطلب مع الدفع عند الاستلام',
   },
   'landing.heroMock.cta': { fr: 'Commander', en: 'Order now', ar: 'اطلب الآن' },
+
+  'landing.showcase.badge': { fr: 'Pages produit', en: 'Product pages', ar: 'صفحات المنتج' },
+  'landing.showcase.title': {
+    fr: 'Trois produits, trois pages.',
+    en: 'Three products, three pages.',
+    ar: 'ثلاثة منتجات، ثلاث صفحات.',
+  },
+  'landing.showcase.subtitle': {
+    fr: 'Le casque, les écouteurs et la montre. Chaque carte ouvre sa page : photos, prix et commande à la livraison.',
+    en: 'Headphones, earbuds and a watch. Each card opens its page: photos, price and cash on delivery.',
+    ar: 'السماعة وسماعات الأذن والساعة. كل بطاقة تفتح صفحتها: صور وسعر وطلب بالدفع عند الاستلام.',
+  },
+  'landing.showcase.cta': { fr: 'Voir la page', en: 'View the page', ar: 'عرض الصفحة' },
 
   // Social proof strip
   'landing.stats.subscription': { fr: "d'abonnement", en: 'subscription', ar: 'اشتراك' },
@@ -290,9 +304,9 @@ const DICTIONARY = {
     ar: 'العربية والفرنسية والدارجة',
   },
   'landing.features.item5Desc': {
-    fr: 'Interface bilingue, RTL natif, 16 pays préconfigurés (SN, MA, TN, DZ, CI, …).',
-    en: 'Bilingual interface, native RTL, 16 pre-configured countries (SN, MA, TN, DZ, CI, …).',
-    ar: 'واجهة ثنائية اللغة، دعم RTL أصلي، 16 دولة مُعدّة مسبقًا (السنغال، المغرب، تونس، الجزائر، ساحل العاج…).',
+    fr: 'Interface bilingue, RTL natif, {count} pays préconfigurés (SN, MA, TN, DZ, CI, …).',
+    en: 'Bilingual interface, native RTL, {count} pre-configured countries (SN, MA, TN, DZ, CI, …).',
+    ar: 'واجهة ثنائية اللغة، دعم RTL أصلي، {count} دولة مُعدّة مسبقًا (السنغال، المغرب، تونس، الجزائر، ساحل العاج…).',
   },
   'landing.features.item6Title': {
     fr: 'Sécurité bancaire',
@@ -600,9 +614,9 @@ const DICTIONARY = {
     ar: 'في أي دول تعملون؟',
   },
   'landing.faq.a3': {
-    fr: '16 pays : Sénégal, Côte d’Ivoire, Mali, Burkina Faso, Bénin, Togo, Guinée, Niger, Gambie, Ghana, Nigeria, Cameroun, Maroc, Tunisie, Algérie, Libye.',
-    en: '16 countries: Senegal, Ivory Coast, Mali, Burkina Faso, Benin, Togo, Guinea, Niger, Gambia, Ghana, Nigeria, Cameroon, Morocco, Tunisia, Algeria, Libya.',
-    ar: '16 دولة: السنغال، ساحل العاج، مالي، بوركينا فاسو، بنين، توغو، غينيا، النيجر، غامبيا، غانا، نيجيريا، الكاميرون، المغرب، تونس، الجزائر، ليبيا.',
+    fr: '{count} pays : Sénégal, Côte d’Ivoire, Mali, Burkina Faso, Bénin, Togo, Guinée, Niger, Gambie, Ghana, Nigeria, Cameroun, Maroc, Tunisie, Algérie, Libye.',
+    en: '{count} countries: Senegal, Ivory Coast, Mali, Burkina Faso, Benin, Togo, Guinea, Niger, Gambia, Ghana, Nigeria, Cameroon, Morocco, Tunisia, Algeria, Libya.',
+    ar: '{count} دولة: السنغال، ساحل العاج، مالي، بوركينا فاسو، بنين، توغو، غينيا، النيجر، غامبيا، غانا، نيجيريا، الكاميرون، المغرب، تونس، الجزائر، ليبيا.',
   },
   'landing.faq.q4': {
     fr: 'Puis-je vendre des produits digitaux ?',

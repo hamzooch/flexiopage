@@ -388,10 +388,11 @@ export const walletApi = {
       gateways: TopUpGateway[];
       inputCurrency: string;
       cinetpayReady: boolean;
+      stripeReady: boolean;
       minAmount: number;
       maxAmount: number;
     }>('/wallet/top-up/gateways'),
-  topUpQuote: (params: { amount: number; bucket: 'main' | 'ai' }) =>
+  topUpQuote: (params: { amount: number; bucket: 'main' | 'ai'; gateway?: TopUpGateway }) =>
     api.get<{
       inputAmount: number;
       inputCurrency: string;

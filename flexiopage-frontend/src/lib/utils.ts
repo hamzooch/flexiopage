@@ -173,7 +173,7 @@ export function mediaUrl(url?: string | null, opts?: MediaOptOpts): string | und
   }
   // Photos d'exemple servies par Next (`public/demo-products`), pas par l'API.
   if (repaired.startsWith('/demo-products/')) return repaired;
-  const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace(/\/$/, '');
+  const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5050').replace(/\/$/, '');
   return `${apiBase}${repaired.startsWith('/') ? '' : '/'}${repaired}`;
 }
 

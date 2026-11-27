@@ -118,8 +118,8 @@ export default function WalletPage() {
   const [filter, setFilter] = useState<'all' | WalletBucket>('all');
 
   // Gateway top-up (Stripe / CinetPay) — flow séparé du manuel ci-dessus.
-  const [gateways, setGateways] = useState<TopUpGateway[]>([]);
   const [cinetpayReady, setCinetpayReady] = useState(false);
+  const [stripeReady, setStripeReady] = useState(false);
   const [inputCurrency, setInputCurrency] = useState('XOF');
   const [gwAmount, setGwAmount] = useState('');
   const [gwGateway, setGwGateway] = useState<'auto' | TopUpGateway>('cinetpay');
@@ -156,10 +156,11 @@ export default function WalletPage() {
   useEffect(() => {
     walletApi.topUpGateways()
       .then((r) => {
-        setGateways(r.data.gateways);
         setCinetpayReady(r.data.cinetpayReady);
+        setStripeReady(r.data.stripeReady);
         setInputCurrency(r.data.inputCurrency || 'XOF');
         if (r.data.gateways.includes('cinetpay')) setGwGateway('cinetpay');
+        else if (r.data.gateways.includes('stripe')) setGwGateway('stripe');
       })
       .catch(() => setGateways([]));
   }, []);
@@ -167,14 +168,16 @@ export default function WalletPage() {
   useEffect(() => {
     const value = Number(gwAmount);
     const bucket: 'main' | 'ai' = target === 'ai' ? 'ai' : 'main';
-    if (!cinetpayReady || gwGateway === 'stripe' || !value || value <= 0) {
+    const gateway: TopUpGateway = gwGateway === 'stripe' ? 'stripe' : 'cinetpay';
+    const ready = gateway === 'stripe' ? stripeReady : cinetpayReady;
+    if (!ready || !value || value <= 0) {
       setQuote(null);
       setQuoteError('');
       return;
     }
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      walletApi.topUpQuote({ amount: value, bucket })
+      walletApi.topUpQuote({ amount: value, bucket, gateway })
         .then((r) => {
           if (cancelled) return;
           setQuote(r.data);
@@ -191,7 +194,7 @@ export default function WalletPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [gwAmount, target, cinetpayReady, gwGateway]);
+  }, [gwAmount, target, cinetpayReady, stripeReady, gwGateway]);
 
   // Retour de checkout ?topup=success&id=... — polling pour attendre le webhook.
   useEffect(() => {
@@ -369,9 +372,9 @@ export default function WalletPage() {
       {/* Top-up form */}
       <Card>
         <CardHeader>
-          <CardTitle>Recharger avec CinetPay</CardTitle>
+          <CardTitle>Recharger la boutique</CardTitle>
           <CardDescription>
-            Mobile Money (Wave, Orange Money, MTN, Moov). Choisis le solde, paie, et il est crédité dès confirmation.
+            Carte bancaire (Stripe) ou Mobile Money (CinetPay). Choisis le solde boutique ou le solde IA, paie, et il est crédité dès confirmation.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -400,11 +403,14 @@ export default function WalletPage() {
           {/* ── CinetPay : les deux soldes ─────────────────────────── */}
           <div className="mb-6 rounded-xl border border-orange-500/30 bg-gradient-to-br from-orange-50/60 to-amber-50/40 p-4 dark:from-orange-950/20 dark:to-amber-950/20">
               <div className="mb-3 flex items-center gap-2">
-                <Smartphone className="h-4 w-4 text-orange-600" />
+                {gwGateway === 'stripe' ? (
+                  <CreditCard className="h-4 w-4 text-orange-600" />
+                ) : (
+                  <Smartphone className="h-4 w-4 text-orange-600" />
+                )}
                 <span className="text-sm font-semibold">
-                  {target === 'ai' ? 'Recharger le solde IA' : 'Recharger le solde'}
+                  {target === 'ai' ? 'Recharger le solde IA' : 'Recharger le solde boutique'}
                 </span>
-                <span className="text-xs text-muted-foreground">CinetPay</span>
               </div>
               <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
                 <div>
@@ -420,23 +426,24 @@ export default function WalletPage() {
                     value={gwAmount}
                     onChange={(e) => setGwAmount(e.target.value)}
                     className="mt-1"
-                    disabled={!cinetpayReady && gwGateway !== 'stripe'}
+                    disabled={!cinetpayReady && !stripeReady}
                   />
-                  {gwGateway !== 'stripe' && quote && (
+                  {quote && (
                     <p className="mt-1 text-[11px] text-muted-foreground">
-                      CinetPay encaisse <strong>{quote.chargeAmount.toLocaleString('fr-FR')} {quote.chargeCurrency}</strong>
+                      {gwGateway === 'stripe' ? 'Stripe' : 'CinetPay'} encaisse{' '}
+                      <strong>{quote.chargeAmount.toLocaleString('fr-FR')} {quote.chargeCurrency}</strong>
                       {' · '}
                       {target === 'ai'
                         ? <>solde IA <strong>+{quote.tokens ?? 0} tokens</strong></>
-                        : <>solde <strong>+{String(quote.usdAmount).replace('.', ',')}</strong></>}
+                        : <>solde boutique <strong>+{String(quote.usdAmount).replace('.', ',')}</strong></>}
                     </p>
                   )}
-                  {gwGateway !== 'stripe' && quoteError && (
+                  {quoteError && (
                     <p className="mt-1 text-[11px] text-destructive">{quoteError}</p>
                   )}
-                  {!cinetpayReady && gwGateway !== 'stripe' && (
+                  {!cinetpayReady && !stripeReady && (
                     <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">
-                      CinetPay n&apos;est pas encore activé sur la plateforme.
+                      Les paiements en ligne ne sont pas encore activés sur la plateforme.
                     </p>
                   )}
                 </div>
@@ -448,17 +455,15 @@ export default function WalletPage() {
                     value={gwGateway}
                     onChange={(e) => setGwGateway(e.target.value as 'auto' | TopUpGateway)}
                   >
-                    <option value="cinetpay">Mobile Money (CinetPay)</option>
-                    {gateways.includes('stripe') && (
-                      <option value="stripe">Carte bancaire (Stripe)</option>
-                    )}
+                    <option value="cinetpay" disabled={!cinetpayReady}>Mobile Money (CinetPay)</option>
+                    <option value="stripe" disabled={!stripeReady}>Carte bancaire (Stripe)</option>
                   </select>
                 </div>
                 <div className="self-end">
                   <Button
                     type="button"
                     onClick={handleGatewayInitiate}
-                    disabled={gwInitiating || !gwAmount || (gwGateway !== 'stripe' && !cinetpayReady)}
+                    disabled={gwInitiating || !gwAmount || (gwGateway === 'stripe' ? !stripeReady : !cinetpayReady)}
                     className="h-10 gap-2"
                   >
                     {gwInitiating ? (
@@ -490,8 +495,8 @@ export default function WalletPage() {
                 </div>
               )}
               <p className="mt-2 text-[11px] text-muted-foreground">
-                Le solde choisi est crédité après confirmation. 0,1 de solde = 800 CFA = 3 DT.
-                Le solde IA reçoit les tokens correspondants.
+                Carte ou Mobile Money. Le solde choisi est crédité après confirmation.
+                0,1 de solde boutique = 800 CFA = 3 DT. Le solde IA reçoit les tokens correspondants.
               </p>
             </div>
 

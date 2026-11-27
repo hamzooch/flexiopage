@@ -138,3 +138,11 @@ export async function createStripeCheckoutSession(
     checkoutUrl: session.url || '',
   };
 }
+
+/** True quand le vendeur a payé la Checkout Session (retour navigateur ou webhook). */
+export async function isStripeCheckoutPaid(sessionId: string): Promise<boolean> {
+  const s = await getStripe();
+  if (!s || !sessionId) return false;
+  const session = await s.checkout.sessions.retrieve(sessionId);
+  return session.payment_status === 'paid';
+}
