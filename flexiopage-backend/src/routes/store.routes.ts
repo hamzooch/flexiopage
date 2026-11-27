@@ -118,6 +118,7 @@ router.get('/:storeId/orders/:orderId', orderController.getOrder);
 router.patch('/:storeId/orders/:orderId/payment', orderController.updateOrderPaymentStatus);
 router.patch('/:storeId/orders/:orderId/fulfillment', orderController.updateOrderFulfillment);
 router.post('/:storeId/orders/:orderId/dispatch', orderController.dispatchOrderToCourier);
+router.get('/:storeId/delivery/status', storeController.getDeliveryStatusController);
 router.post('/:storeId/delivery/connect-mogadelivery', storeController.connectMogaDeliveryController);
 router.post('/:storeId/delivery/connection', storeController.setMogaDeliveryConnectionController);
 router.patch('/:storeId/orders/:orderId/manual-status', orderController.manualStatusOverride);

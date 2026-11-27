@@ -558,15 +558,17 @@ function DeliveryDiagCard({ storeId }: { storeId: string }) {
     setSaveFeedback(null);
     try {
       const res = await storesApi.connectMogaDelivery(storeId);
-      if (res.data.mode === 'auto') {
+      if (res.data.linkStatus === 'error' || res.data.mode === 'error') {
+        setSaveFeedback({ kind: 'error', text: res.data.message || 'Connexion MogaDelivery impossible.' });
+      } else if (res.data.linkStatus === 'ready' || res.data.mode === 'auto') {
         setSaveFeedback({
           kind: 'success',
-          text: `Boutique enregistrée chez MD (storeIdMD=${res.data.storeIdMD}). Auth via le secret plateforme — retente le dispatch.`,
+          text: res.data.message || 'Livraison prête. Les commandes partent chez MogaDelivery.',
         });
       } else {
         setSaveFeedback({
           kind: 'success',
-          text: res.data.message || "Mode manuel : demande à MD d'enregistrer ce store_id (auth via secret plateforme).",
+          text: res.data.message || 'Livraison en attente de la connexion plateforme.',
         });
       }
       await load();

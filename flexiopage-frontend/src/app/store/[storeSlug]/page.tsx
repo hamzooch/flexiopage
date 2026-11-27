@@ -1126,11 +1126,11 @@ function ProductCard({
         style={{ borderRadius: radius, backgroundColor: theme.surfaceMuted, animationDelay: revealDelay }}
       >
         {image}
-        <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.78) 8%, rgba(0,0,0,0) 55%)' }} aria-hidden />
+        <div className="absolute inset-x-0 bottom-0 h-2/5" style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.82), rgba(0,0,0,0))' }} aria-hidden />
         {discountBadge}
         {kindBadge}
-        <div className="absolute inset-x-0 bottom-0 p-4 transition-transform duration-500 group-hover:-translate-y-1">
-          <h3 className="text-sm font-bold uppercase tracking-tight text-white sm:text-base" style={{ fontFamily: theme.fontHeading }}>
+        <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-4">
+          <h3 className="line-clamp-2 break-words text-[13px] font-bold uppercase leading-snug tracking-tight text-white sm:text-base" style={{ fontFamily: theme.fontHeading }}>
             {p.name}
           </h3>
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">

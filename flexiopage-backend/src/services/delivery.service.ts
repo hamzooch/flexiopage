@@ -82,6 +82,8 @@ class MogaDeliveryProvider implements DeliveryProviderImpl {
         && m.delivery?.storeIdMD
     );
     if (marketReady) return true;
+    const link = store.integrations?.delivery?.linkStatus;
+    if (link === 'pending' || link === 'error' || link === 'off') return false;
     return !!store.integrations?.delivery?.enabled;
   }
 
@@ -245,12 +247,26 @@ class MogaDeliveryProvider implements DeliveryProviderImpl {
     try {
       const productIds = (order.items || []).map((it) => it.productId);
       const products = await Product.find({ _id: { $in: productIds } })
-        .select('slug productUrl')
+        .select('slug productUrl sku')
         .lean();
-      for (const p of products as Array<{ _id: any; slug?: string; productUrl?: string }>) {
-        const url2 = this.buildProductUrl(store, p);
-        if (url2) productUrlById.set(String(p._id), url2);
+      const byId = new Map(products.map((p) => [String(p._id), p as { _id: unknown; slug?: string; productUrl?: string; sku?: string }]));
+      let itemsChanged = false;
+      for (const it of order.items || []) {
+        const p = byId.get(String(it.productId));
+        const productUrl = p ? this.buildProductUrl(store, p) : '';
+        if (productUrl) productUrlById.set(String(it.productId), productUrl);
+        if ((it.sku || '').trim()) continue;
+        let sku = (p?.sku || '').trim();
+        if (!sku) {
+          sku = `FP-${String(it.productId).slice(-8).toUpperCase()}`;
+          if (p) {
+            await Product.updateOne({ _id: p._id, $or: [{ sku: { $in: [null, ''] } }, { sku: { $exists: false } }] }, { $set: { sku } });
+          }
+        }
+        it.sku = sku;
+        itemsChanged = true;
       }
+      if (itemsChanged) order.markModified('items');
     } catch {
       /* non-fatal: dispatch still works without product_url */
     }
@@ -321,11 +337,8 @@ class MogaDeliveryProvider implements DeliveryProviderImpl {
       // storeIdMD envoyé) — ça permet de comparer avec ce que MD a en base sans
       // déduire à l'aveugle. Le secret complet n'est jamais exposé.
       if (res.status === 401) {
-        throw new Error(
-          `mogadelivery 401: ${errMsg} — store_id envoyé "${storeIdMD}", secret source "${source}" ` +
-          `(${secret.slice(0, 4)}…${secret.slice(-4)}, len=${secret.length}). ` +
-          `Vérifie que ce secret correspond à celui que MogaDelivery a en base pour cette boutique.`
-        );
+        console.error('[mogadelivery] 401', { storeIdMD, source, secretLen: secret.length });
+        throw new Error('MogaDelivery a refusé la commande. Réessaie dans un moment.');
       }
       throw new Error(`mogadelivery ${res.status}: ${errMsg}`);
     }
@@ -606,6 +619,30 @@ function mapToFulfillment(status: WebhookResult['status']): IOrder['fulfillmentS
   }
 }
 
+export type MogaLinkStatus = 'off' | 'pending' | 'ready' | 'error';
+
+/** État vendeur du lien MogaDelivery. Ne renvoie jamais de secret. */
+export function describeMogaLink(store: IStore): { linkStatus: MogaLinkStatus; platformReady: boolean } {
+  const platformReady = !!(process.env.FLEXIOPAGE_WEBHOOK_SECRET || process.env.BOUTSHOP_WEBHOOK_SECRET);
+  const delivery = store.integrations?.delivery;
+  const logistics = store.integrations?.logistics;
+  const enabled = (delivery?.provider === 'mogadelivery' && !!delivery.enabled)
+    || (logistics?.provider === 'mogadelivery' && !!logistics.enabled);
+  if (!enabled) return { linkStatus: 'off', platformReady };
+    if (delivery?.linkStatus === 'off') return { linkStatus: 'off', platformReady };
+    if (delivery?.linkStatus === 'error') return { linkStatus: 'error', platformReady };
+    if (delivery?.linkStatus === 'pending') return { linkStatus: 'pending', platformReady };
+  if (delivery?.linkStatus === 'ready') return { linkStatus: platformReady ? 'ready' : 'pending', platformReady };
+  if (platformReady) return { linkStatus: 'ready', platformReady };
+  return { linkStatus: 'pending', platformReady };
+}
+
+function mogaUnavailableMessage(store: IStore): string {
+  const last = store.integrations?.delivery?.lastError;
+  if (store.integrations?.delivery?.linkStatus === 'error' && last) return last;
+  return 'La livraison est en attente. Elle partira dès que la connexion MogaDelivery sera finalisée.';
+}
+
 /**
  * Dispatch an order to the configured delivery provider. Idempotent: if the
  * order already has a delivery.externalId, this is a no-op (use redispatch
@@ -646,7 +683,12 @@ export async function dispatchOrder(args: {
   }
   const provider = getDeliveryProvider(providerId);
   if (!provider || !provider.isConfigured(args.store)) {
-    return { ok: false, error: `Provider ${providerId} not configured` };
+    const error = providerId === 'mogadelivery'
+      ? mogaUnavailableMessage(args.store)
+      : `Provider ${providerId} not configured`;
+    args.order.delivery = { ...(args.order.delivery || {}), provider: providerId, error };
+    try { await args.order.save(); } catch { /* le motif reste dans la réponse */ }
+    return { ok: false, error };
   }
   // Idempotent
   if (args.order.delivery?.externalId) {

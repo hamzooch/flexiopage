@@ -329,7 +329,7 @@ function ProductCard({
           )}
 
           {/* Overlay gradient bottom → text becomes readable */}
-          <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black via-black/70 to-transparent" aria-hidden />
+          <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black via-black/70 to-transparent" aria-hidden />
 
           {/* Badges */}
           <div className="absolute left-3 top-3 flex flex-col gap-1.5">
@@ -346,8 +346,8 @@ function ProductCard({
           </div>
 
           {/* Text overlay bottom */}
-          <div className="absolute inset-x-0 bottom-0 space-y-1.5 p-4 sm:p-5">
-            <div className="line-clamp-2 text-base font-bold text-white sm:text-lg">
+          <div className="absolute inset-x-0 bottom-0 space-y-1 p-3 sm:space-y-1.5 sm:p-4">
+            <div className="line-clamp-2 break-words text-sm font-bold leading-snug text-white sm:text-base">
               {product.name}
             </div>
             <div className="flex items-baseline gap-2">

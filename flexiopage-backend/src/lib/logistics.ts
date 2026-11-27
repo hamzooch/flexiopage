@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import type { IStore } from '../models/Store.model';
 
 /**
@@ -48,6 +49,22 @@ export function productHasDispatchableSku(p: {
     return variants.every((v) => (((v.sku || '').trim() || base)).length > 0);
   }
   return base.length > 0;
+}
+
+/**
+ * Référence stable générée quand la boutique est reliée à une logistique
+ * qui reconnaît les articles par SKU et que le vendeur n'en a pas saisi.
+ * `null` si aucun SKU n'est à créer (déjà posé, produit digital, ou boutique
+ * sans logistique).
+ */
+export function ensureLogisticsSku(
+  store: Pick<IStore, 'markets' | 'integrations'>,
+  product: { type?: 'physical' | 'digital'; sku?: string },
+): string | null {
+  if (product.type === 'digital') return null;
+  if (!storeUsesLogistics(store)) return null;
+  if ((product.sku || '').trim()) return null;
+  return `FP-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 }
 
 /** Message seller-facing quand un SKU manque alors que la logistique l'exige. */

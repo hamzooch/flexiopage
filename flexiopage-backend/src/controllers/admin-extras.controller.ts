@@ -1220,7 +1220,7 @@ export async function getHealth(_req: AuthRequest, res: Response): Promise<void>
     anthropic: Boolean(process.env.ANTHROPIC_API_KEY),
     cloudinary: Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY),
     s3: Boolean(process.env.AWS_S3_BUCKET || process.env.S3_BUCKET),
-    mogadelivery: Boolean(process.env.MOGADELIVERY_BASE_URL),
+    mogadelivery: Boolean(process.env.FLEXIOPAGE_WEBHOOK_SECRET || process.env.BOUTSHOP_WEBHOOK_SECRET),
     wasender: Boolean(process.env.WASENDER_API_KEY),
     googleSheets: Boolean(process.env.GOOGLE_SHEETS_API_KEY || process.env.GOOGLE_SERVICE_ACCOUNT_KEY),
   };

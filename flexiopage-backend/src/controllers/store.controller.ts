@@ -327,58 +327,74 @@ export async function previewDomainController(req: AuthRequest, res: Response): 
   res.json(result);
 }
 
+function sellerMogaError(raw: string): string {
+  const text = raw.trim();
+  if (!text) return 'Le dernier envoi a échoué.';
+  if (/secret|hmac|401|403|token|api key/i.test(text)) {
+    return 'MogaDelivery a refusé la commande. Réessaie dans un moment.';
+  }
+  if (text.length > 180) return 'La connexion à MogaDelivery n’a pas abouti. Réessaie dans un moment.';
+  return text;
+}
+
+function platformSecretReady(): boolean {
+  return !!(process.env.FLEXIOPAGE_WEBHOOK_SECRET || process.env.BOUTSHOP_WEBHOOK_SECRET);
+}
+
 /**
  * POST /api/stores/:storeId/delivery/connect-mogadelivery
  *
- * Orchestre l'onboarding complet pour cette boutique :
- *   1. POST /boutiques côté MD pour créer la Boutique du pays
- *   2. Génération du webhookSecret 64-hex
- *   3. POST /integrations/flexiopage/connect côté MD pour poser le secret
- *   4. Sauvegarde dans store.integrations.delivery (mode legacy mono-pays)
- *      ou store.markets[].delivery quand un pays spécifique est demandé.
- *
- * Body optionnel : { country?: string, marketCountry?: string }
- *   - `country` : pays de la Boutique côté MD (défaut: store.settings.country)
- *   - `marketCountry` : si fourni, écrit dans store.markets[country].delivery
- *     au lieu de integrations.delivery
- *
- * Si MOGADELIVERY_API_KEY n'est pas en env, on retombe en mode manuel :
- *   on génère juste le secret et on le renvoie pour que l'admin l'envoie
- *   à MD à la main (avec un message clair côté UI).
+ * Le vendeur active la livraison. FlexioPage enregistre la boutique chez
+ * MogaDelivery avec la clé partenaire quand elle est posée. Sinon la
+ * boutique passe « en attente » : le vendeur n'a aucune clé à coller.
  */
 export async function connectMogaDeliveryController(req: AuthRequest, res: Response): Promise<void> {
   const store = req.store!;
   const body = (req.body || {}) as {
     country?: string;
     marketCountry?: string;
-    /** JWT seller MD (recommandé — auth scoped au seller chez MD). */
     sellerToken?: string;
-    /** Si la Boutique existe déjà côté MD, on skip /boutiques et on /connect direct. */
     existingBoutiqueId?: string;
   };
   const country = (body.marketCountry || body.country || store.settings?.country || '').toUpperCase();
   if (!country || country.length !== 2) {
-    res.status(400).json({ error: 'country (ISO 3166-1 alpha-2) requis — précise-le ou pose-le dans Réglages → Général.' });
+    res.status(400).json({ error: 'Indique le pays de la boutique (2 lettres) dans Identité.' });
     return;
   }
 
+  const { Store } = await import('../models/Store.model');
   const {
     onboardStoreOnMogaDelivery,
     isOnboardingAvailable,
   } = await import('../services/mogadelivery-onboarding.service');
 
-  // Mode manuel : ni JWT seller fourni ni env partner credential → on ne peut
-  // pas enregistrer l'intégration via l'API MD. Modèle « secret plateforme » :
-  // plus aucun secret par-boutique à échanger — il suffit que MD enregistre ce
-  // `store_id`. Le secret HMAC est géré au niveau plateforme (env partagé).
+  const baseSet = {
+    'integrations.delivery.provider': 'mogadelivery' as const,
+    'integrations.delivery.enabled': true,
+    'integrations.delivery.autoDispatch': store.integrations?.delivery?.autoDispatch !== false,
+    'integrations.delivery.storeIdMD': store.integrations?.delivery?.storeIdMD || String(store._id),
+    'integrations.logistics.provider': 'mogadelivery' as const,
+    'integrations.logistics.enabled': true,
+    'integrations.logistics.autoForward': true,
+  };
+
   if (!isOnboardingAvailable(body.sellerToken)) {
+    const linkStatus = platformSecretReady() ? 'ready' as const : 'pending' as const;
+    await Store.updateOne(
+      { _id: store._id },
+      {
+        $set: { ...baseSet, 'integrations.delivery.linkStatus': linkStatus },
+        $unset: { 'integrations.delivery.lastError': '' },
+      },
+    );
     res.json({
-      mode: 'manual',
-      message:
-        "Aucun token MogaDelivery fourni. Demande à MogaDelivery d'enregistrer " +
-        "ce store_id pour ta boutique (l'authentification utilise le secret " +
-        "plateforme partagé — aucun secret par boutique à coller).",
-      hint: { storeId: String(store._id), storeName: store.name, country },
+      mode: linkStatus === 'ready' ? 'auto' : 'pending',
+      linkStatus,
+      storeIdMD: baseSet['integrations.delivery.storeIdMD'],
+      country,
+      message: linkStatus === 'ready'
+        ? 'Livraison activée. Les nouvelles commandes partent chez MogaDelivery.'
+        : 'Livraison demandée. Elle s’activera dès que la connexion avec MogaDelivery sera finalisée.',
     });
     return;
   }
@@ -393,55 +409,110 @@ export async function connectMogaDeliveryController(req: AuthRequest, res: Respo
       existingBoutiqueId: body.existingBoutiqueId,
     });
 
-    // Sauvegarde — multi-pays si marketCountry précisé, sinon legacy integrations.
-    const { Store } = await import('../models/Store.model');
     if (body.marketCountry) {
-      const cleanMarket = country;
       const fresh = await Store.findById(store._id);
-      if (!fresh) { res.status(404).json({ error: 'Store not found' }); return; }
+      if (!fresh) { res.status(404).json({ error: 'Boutique introuvable.' }); return; }
       const markets = fresh.markets || [];
-      const idx = markets.findIndex((m) => m.country?.toUpperCase() === cleanMarket);
+      const idx = markets.findIndex((m) => m.country?.toUpperCase() === country);
       const marketDelivery = {
         provider: 'mogadelivery' as const,
         enabled: true,
         storeIdMD: result.storeIdMD,
         boutiqueIdMD: result.boutiqueIdMD,
-        // Pas de webhookSecret par-boutique : signature via le secret plateforme (env).
       };
       if (idx >= 0) {
         markets[idx].delivery = { ...(markets[idx].delivery || {}), ...marketDelivery };
       } else {
         markets.push({
-          country: cleanMarket,
+          country,
           currency: fresh.settings?.currency || 'USD',
           enabled: true,
           delivery: marketDelivery,
         });
       }
       fresh.markets = markets;
+      fresh.set('integrations.delivery.provider', 'mogadelivery');
+      fresh.set('integrations.delivery.enabled', true);
+      fresh.set('integrations.delivery.linkStatus', 'ready');
+      fresh.set('integrations.delivery.storeIdMD', result.storeIdMD);
+      fresh.set('integrations.delivery.boutiqueIdMD', result.boutiqueIdMD);
+      fresh.set('integrations.delivery.connectedAt', new Date());
+      fresh.set('integrations.delivery.lastError', undefined);
+      fresh.set('integrations.logistics.provider', 'mogadelivery');
+      fresh.set('integrations.logistics.enabled', true);
+      fresh.set('integrations.logistics.autoForward', true);
       await fresh.save();
     } else {
       await Store.updateOne(
         { _id: store._id },
         {
           $set: {
-            'integrations.delivery.provider': 'mogadelivery',
-            'integrations.delivery.enabled': true,
+            ...baseSet,
+            'integrations.delivery.linkStatus': 'ready',
+            'integrations.delivery.storeIdMD': result.storeIdMD,
+            'integrations.delivery.boutiqueIdMD': result.boutiqueIdMD,
+            'integrations.delivery.connectedAt': new Date(),
           },
+          $unset: { 'integrations.delivery.lastError': '' },
         },
       );
     }
 
     res.json({
       mode: 'auto',
+      linkStatus: 'ready',
       boutiqueIdMD: result.boutiqueIdMD,
       storeIdMD: result.storeIdMD,
       country,
+      message: 'Livraison prête. Les nouvelles commandes partent chez MogaDelivery.',
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Onboarding MogaDelivery échoué.';
-    res.status(502).json({ error: msg });
+    const raw = err instanceof Error ? err.message : 'Onboarding MogaDelivery échoué.';
+    console.error('[mogadelivery] onboard failed:', raw);
+    const message = sellerMogaError(raw);
+    await Store.updateOne(
+      { _id: store._id },
+      {
+        $set: {
+          ...baseSet,
+          'integrations.delivery.linkStatus': 'error',
+          'integrations.delivery.lastError': message,
+        },
+      },
+    );
+    res.json({ mode: 'error', linkStatus: 'error', country, message });
   }
+}
+
+/** GET /api/stores/:storeId/delivery/status — état lisible, sans secret. */
+export async function getDeliveryStatusController(req: AuthRequest, res: Response): Promise<void> {
+  const store = req.store!;
+  const { describeMogaLink } = await import('../services/delivery.service');
+  const described = describeMogaLink(store);
+  const { Order } = await import('../models/Order.model');
+  const failed = await Order.findOne({
+    storeId: store._id,
+    'delivery.provider': 'mogadelivery',
+    'delivery.error': { $exists: true, $nin: [null, ''] },
+    $or: [
+      { 'delivery.externalId': { $exists: false } },
+      { 'delivery.externalId': null },
+      { 'delivery.externalId': '' },
+    ],
+  }).sort({ updatedAt: -1 }).select('orderNumber delivery.error').lean();
+
+  const delivery = store.integrations?.delivery;
+  res.json({
+    linkStatus: described.linkStatus,
+    platformReady: described.platformReady,
+    enabled: delivery?.provider === 'mogadelivery' && !!delivery.enabled,
+    lastError: described.linkStatus === 'error' ? (delivery?.lastError || null) : null,
+    failedOrder: failed ? {
+      orderId: String(failed._id),
+      orderNumber: failed.orderNumber,
+      error: sellerMogaError(String(failed.delivery?.error || '')),
+    } : null,
+  });
 }
 
 /**
@@ -481,7 +552,16 @@ export async function setMogaDeliveryConnectionController(req: AuthRequest, res:
 
   await Store.updateOne(
     { _id: store._id },
-    { $set: { 'integrations.delivery.enabled': enabled, 'integrations.delivery.provider': 'mogadelivery' } },
+    {
+      $set: {
+        'integrations.delivery.enabled': enabled,
+        'integrations.delivery.provider': 'mogadelivery',
+        'integrations.delivery.linkStatus': enabled ? (platformSecretReady() ? 'ready' : 'pending') : 'off',
+        ...(store.integrations?.logistics?.provider === 'mogadelivery' || !store.integrations?.logistics?.provider
+          ? { 'integrations.logistics.enabled': enabled, 'integrations.logistics.provider': 'mogadelivery' as const }
+          : {}),
+      },
+    },
   );
   res.json({ ok: true, connected: enabled });
 }

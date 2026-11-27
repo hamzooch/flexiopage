@@ -1814,22 +1814,26 @@ export const storesApi = {
     data?: {
       country?: string;
       marketCountry?: string;
-      /** JWT seller MD — auth scoped au seller, recommandé par MD (2026-06-23). */
       sellerToken?: string;
-      /** Si la Boutique existe déjà côté MD, on skip /boutiques. */
       existingBoutiqueId?: string;
     },
   ) =>
     api.post<{
-      mode: 'auto' | 'manual';
-      // mode=auto — modèle secret plateforme : pas de secret par boutique renvoyé.
+      mode: 'auto' | 'pending' | 'error' | 'manual';
+      linkStatus?: 'off' | 'pending' | 'ready' | 'error';
       boutiqueIdMD?: string;
       storeIdMD?: string;
       country?: string;
-      // mode=manual
       message?: string;
-      hint?: { storeId: string; storeName: string; country: string };
     }>(`/stores/${storeId}/delivery/connect-mogadelivery`, data || {}),
+  getDeliveryStatus: (storeId: string) =>
+    api.get<{
+      linkStatus: 'off' | 'pending' | 'ready' | 'error';
+      platformReady: boolean;
+      enabled: boolean;
+      lastError: string | null;
+      failedOrder: { orderId: string; orderNumber: string; error: string } | null;
+    }>(`/stores/${storeId}/delivery/status`),
   /**
    * Déconnexion douce / reconnexion MogaDelivery — bascule le master switch
    * sans toucher au secret ni au boutiqueId (reconnexion instantanée, zéro 401).

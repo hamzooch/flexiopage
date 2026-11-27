@@ -64,8 +64,6 @@ import {
   CheckCircle2,
   Circle,
   AlertTriangle,
-  Zap,
-  Power,
   ShieldAlert,
   Code2,
   Trash2,
@@ -84,7 +82,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { storesApi, extractApiError } from '@/lib/api';
+import { storesApi } from '@/lib/api';
+import { MogaDeliveryCard } from '@/components/dashboard/moga-delivery-card';
 import { useAuthStore } from '@/stores/auth-store';
 import { isStaff } from '@/lib/is-staff';
 import { cn, publicStoreUrl } from '@/lib/utils';
@@ -4347,16 +4346,6 @@ function DeliveryInlineEditor({ block, store, setStore, markDirty, storeId }: Ed
     autoDispatch: true,
   };
 
-  // Onboarding auto MD — les actions connexion/rotation appellent des
-  // endpoints dédiés qui écrivent directement en DB (pas via markDirty).
-  // Après succès, on refetch le store pour resync l'état local.
-  const [connecting, setConnecting] = useState(false);
-  const [togglingConn, setTogglingConn] = useState(false);
-  const [connectResult, setConnectResult] = useState<null | { kind: 'success' | 'manual' | 'error'; message: string }>(null);
-  const [mdJwt, setMdJwt] = useState('');
-  const [existingBoutiqueId, setExistingBoutiqueId] = useState('');
-  const [showAdvanced, setShowAdvanced] = useState(false);
-
   function patchDelivery(patch: Partial<DeliveryIntegration>) {
     const nextDelivery = { ...delivery, ...patch };
     const nextIntegrations = { ...(store.integrations || {}), delivery: nextDelivery };
@@ -4376,53 +4365,6 @@ function DeliveryInlineEditor({ block, store, setStore, markDirty, storeId }: Ed
     } catch { /* silent */ }
   }
 
-  async function handleConnect() {
-    setConnecting(true);
-    setConnectResult(null);
-    try {
-      const res = await storesApi.connectMogaDelivery(storeId, {
-        sellerToken: mdJwt.trim() || undefined,
-        existingBoutiqueId: existingBoutiqueId.trim() || undefined,
-      });
-      if (res.data.mode === 'auto') {
-        setConnectResult({
-          kind: 'success',
-          message: `Boutique enregistrée chez MogaDelivery (store_id ${res.data.storeIdMD ?? storeId}). L'authentification utilise le secret plateforme — tu peux dispatcher.`,
-        });
-        await refetchStore();
-      } else {
-        setConnectResult({
-          kind: 'manual',
-          message: res.data.message || "Mode manuel : demande à MogaDelivery d'enregistrer ce store_id.",
-        });
-      }
-    } catch (err) {
-      setConnectResult({ kind: 'error', message: extractApiError(err, 'Onboarding échoué.') });
-    } finally {
-      setConnecting(false);
-    }
-  }
-
-  async function handleToggleConnection(connect: boolean) {
-    setTogglingConn(true);
-    setConnectResult(null);
-    try {
-      await storesApi.setDeliveryConnection(storeId, connect);
-      // Refresh depuis DB pour resync — enabled + secret sont écrits par l'API.
-      await refetchStore();
-      setConnectResult({
-        kind: 'success',
-        message: connect
-          ? 'Intégration reconnectée — les dispatchs reprennent. Secret inchangé, aucun risque de 401.'
-          : 'Intégration déconnectée — dispatchs suspendus. Ton secret et ta Boutique MogaDelivery sont conservés ; reconnecte quand tu veux.',
-      });
-    } catch (err) {
-      setConnectResult({ kind: 'error', message: extractApiError(err, 'Action impossible.') });
-    } finally {
-      setTogglingConn(false);
-    }
-  }
-
   // Livraison est physical-only — le block est déjà filtré dans BLOCKS,
   // mais garde-fou visuel si un digital arrive ici via ?block=delivery.
   if (store.storeType === 'digital') {
@@ -4438,17 +4380,17 @@ function DeliveryInlineEditor({ block, store, setStore, markDirty, storeId }: Ed
     );
   }
 
-  const webhookUrl = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001'}/api/webhooks/mogadelivery`;
-
   return (
     <div className="flex flex-1 flex-col">
       <EditorHeader title={block.label} hint={block.hint} />
       <div className="space-y-5 p-5">
-        <Toggle
-          label={delivery.provider === 'bestdelivery' ? 'Activer Best Delivery' : 'Activer MogaDelivery'}
-          checked={!!delivery.enabled}
-          onChange={(v) => patchDelivery({ enabled: v })}
-        />
+        {delivery.provider === 'bestdelivery' && (
+          <Toggle
+            label="Activer Best Delivery"
+            checked={!!delivery.enabled}
+            onChange={(v) => patchDelivery({ enabled: v })}
+          />
+        )}
 
         <Field label="Transporteur" hint="MogaDelivery = Afrique de l'Ouest, Best Delivery = Tunisie.">
           <select
@@ -4496,110 +4438,11 @@ function DeliveryInlineEditor({ block, store, setStore, markDirty, storeId }: Ed
         )}
 
         {delivery.provider !== 'bestdelivery' && (
-          <>
-            {delivery.enabled && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  Connecté — dispatchs auto actifs
-                </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => handleToggleConnection(false)}
-                  disabled={togglingConn}
-                  className="gap-1.5"
-                >
-                  {togglingConn ? <Loader2 className="h-3 w-3 animate-spin" /> : <Power className="h-3 w-3" />}
-                  Déconnecter
-                </Button>
-              </div>
-            )}
-
-            <div className="rounded-xl border border-fuchsia-500/30 bg-gradient-to-br from-fuchsia-500/5 to-rose-500/5 p-4">
-              <div className="flex items-center gap-2">
-                <Zap className="h-4 w-4 text-fuchsia-700" />
-                <div className="text-sm font-semibold">Connexion automatique MogaDelivery</div>
-              </div>
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                Crée la Boutique côté MogaDelivery (ou resync le secret) et pose un HMAC en un clic. Auth via le secret plateforme.
-              </p>
-              <Button
-                type="button"
-                onClick={handleConnect}
-                disabled={connecting}
-                className="mt-2 w-full gap-2"
-              >
-                {connecting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
-                {delivery.enabled ? 'Resynchroniser' : 'Connecter'}
-              </Button>
-              <button
-                type="button"
-                onClick={() => setShowAdvanced((v) => !v)}
-                className="mt-2 text-[11px] font-medium text-fuchsia-700 hover:underline"
-              >
-                {showAdvanced ? 'Masquer' : 'Afficher'} les options avancées
-              </button>
-              {showAdvanced && (
-                <div className="mt-2 space-y-2">
-                  <div>
-                    <Label className="text-[10px]">JWT seller MogaDelivery (optionnel)</Label>
-                    <Input
-                      type="password"
-                      autoComplete="off"
-                      value={mdJwt}
-                      onChange={(e) => setMdJwt(e.target.value)}
-                      placeholder="eyJhbGciOi..."
-                      className="mt-0.5 font-mono text-xs"
-                    />
-                    <p className="mt-0.5 text-[10px] text-muted-foreground">
-                      Colle ton token depuis DevTools de admin-mogadelivery.com. Utilisé uniquement pour cet appel.
-                    </p>
-                  </div>
-                  <div>
-                    <Label className="text-[10px]">boutiqueId existant (resync)</Label>
-                    <Input
-                      value={existingBoutiqueId}
-                      onChange={(e) => setExistingBoutiqueId(e.target.value)}
-                      placeholder="Laisse vide pour créer une nouvelle Boutique"
-                      className="mt-0.5 text-xs"
-                    />
-                  </div>
-                </div>
-              )}
-              {connectResult && (
-                <div
-                  className={cn(
-                    'mt-2 rounded-md px-3 py-2 text-[11px]',
-                    connectResult.kind === 'success' && 'bg-emerald-500/10 text-emerald-800',
-                    connectResult.kind === 'manual' && 'bg-amber-500/10 text-amber-800',
-                    connectResult.kind === 'error' && 'bg-rose-500/10 text-rose-800',
-                  )}
-                >
-                  {connectResult.message}
-                </div>
-              )}
-            </div>
-
-            <Field label="Base URL (avancé)" hint="Laisse vide pour l'endpoint MogaDelivery par défaut.">
-              <Input
-                value={delivery.baseUrl || ''}
-                onChange={(e) => patchDelivery({ baseUrl: e.target.value })}
-                placeholder="https://api.admin-mogadelivery.com/api/webhooks/flexiopage"
-              />
-            </Field>
-
-            <div className="rounded-xl border border-border/60 bg-muted/30 p-3">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Webhook entrant</div>
-              <code className="mt-1 block truncate rounded-md bg-background px-2 py-1.5 font-mono text-[10px]">
-                {webhookUrl}
-              </code>
-              <p className="mt-1 text-[10px] text-muted-foreground">
-                MogaDelivery pousse les changements de statut (assigné, en transit, livré, retourné) signés avec le secret plateforme.
-              </p>
-            </div>
-          </>
+          <MogaDeliveryCard
+            storeId={storeId}
+            country={store.settings?.country}
+            onChanged={refetchStore}
+          />
         )}
 
         <div>

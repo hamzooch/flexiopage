@@ -26,6 +26,8 @@ export interface DeliveryIntegration {
   login?: string;
   pwd?: string;
   autoDispatch?: boolean;
+  linkStatus?: 'off' | 'pending' | 'ready' | 'error';
+  lastError?: string;
   pickupAddress?: {
     contactName?: string;
     contactPhone?: string;

@@ -10,7 +10,7 @@ import { extractProductFromUrl, ImportError } from '../services/product-import.s
 import { persistRemoteImage } from '../services/storage.service';
 import { logger } from '../lib/logger';
 import { notifyRevalidate } from '../lib/revalidate';
-import { validateLogisticsSku } from '../lib/logistics';
+import { ensureLogisticsSku, validateLogisticsSku } from '../lib/logistics';
 
 const MAX_IMPORT_IMAGES = 8;
 
@@ -200,8 +200,10 @@ export async function createProduct(req: AuthRequest, res: Response): Promise<vo
     res.status(400).json({ error: 'Valid price is required' });
     return;
   }
-  // SKU obligatoire quand la boutique est reliée à une logistique SKU-matchée
-  // (MogaDelivery, BestDelivery) et que le produit physique est publié.
+  // SKU généré si la boutique livre via un partenaire qui reconnaît l'article
+  // par cette référence et que le vendeur n'en a pas saisi.
+  const generatedSku = ensureLogisticsSku(store, { type: body.type || 'physical', sku: body.sku });
+  if (generatedSku) body.sku = generatedSku;
   const skuError = validateLogisticsSku(store, {
     type: body.type || 'physical',
     isPublished: body.isPublished ?? false,
@@ -304,6 +306,11 @@ export async function importCreateProduct(req: AuthRequest, res: Response): Prom
   // Pipeline de test : une seule image (la principale) suffit pour juger le wow.
   const maxImages = asTestCandidate ? 1 : MAX_IMPORT_IMAGES;
 
+  const generatedSku = ensureLogisticsSku(store, {
+    type: body.type === 'digital' ? 'digital' : 'physical',
+    sku: body.sku,
+  });
+  if (generatedSku) body.sku = generatedSku;
   const skuError = validateLogisticsSku(store, {
     type: body.type === 'digital' ? 'digital' : 'physical',
     isPublished: asTestCandidate ? false : (body.isPublished ?? false),
@@ -414,10 +421,13 @@ export async function updateProduct(req: AuthRequest, res: Response): Promise<vo
     res.status(404).json({ error: 'Product not found' });
     return;
   }
+  const nextSku = body.sku !== undefined ? body.sku : existing.sku;
+  const generatedSku = ensureLogisticsSku(store, { type: body.type ?? existing.type, sku: nextSku });
+  if (generatedSku) body.sku = generatedSku;
   const skuError = validateLogisticsSku(store, {
     type: body.type ?? existing.type,
     isPublished: body.isPublished ?? existing.isPublished,
-    sku: body.sku !== undefined ? body.sku : existing.sku,
+    sku: generatedSku || nextSku,
     variants: body.variants !== undefined ? body.variants : existing.variants,
   });
   if (skuError) {

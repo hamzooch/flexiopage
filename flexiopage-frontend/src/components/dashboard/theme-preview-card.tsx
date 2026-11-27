@@ -800,10 +800,10 @@ function ModalProductGrid({ template }: { template: StoreThemeTemplate }) {
             if (cardStyle === 'overlay') {
               return (
                 <div key={i} className="group relative aspect-[4/5] overflow-hidden" style={{ borderRadius: radius, background: fill }}>
-                  <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.78) 8%, rgba(0,0,0,0) 55%)' }} aria-hidden />
+                  <div className="absolute inset-x-0 bottom-0 h-2/5" style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.82), rgba(0,0,0,0))' }} aria-hidden />
                   {tag}
                   <div className="absolute inset-x-0 bottom-0 p-3">
-                    <h3 className="text-sm font-bold uppercase tracking-tight text-white" style={{ fontFamily: t.fontHeading }}>{p.name}</h3>
+                    <h3 className="line-clamp-2 break-words text-sm font-bold uppercase leading-snug tracking-tight text-white" style={{ fontFamily: t.fontHeading }}>{p.name}</h3>
                     <div className="mt-1 flex items-baseline gap-2">
                       <span className="font-bold" style={{ color: t.primary }}>{p.price}</span>
                       {p.before && <span className="text-xs text-white/60 line-through">{p.before}</span>}

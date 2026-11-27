@@ -615,6 +615,15 @@ export interface IStore extends Document {
       };
       /** Auto-dispatch every paid order. If false, the seller dispatches manually. */
       autoDispatch?: boolean;
+      /** Identifiant boutique côté MogaDelivery, renvoyé par l'onboarding. */
+      boutiqueIdMD?: string;
+      /** `store_id` envoyé à MogaDelivery. Défaut : l'id FlexioPage de la boutique. */
+      storeIdMD?: string;
+      /** Handshake enregistré. Absent = boutique activée avant ce suivi. */
+      linkStatus?: 'off' | 'pending' | 'ready' | 'error';
+      /** Dernier échec d'onboarding, texte déjà lisible par le vendeur. */
+      lastError?: string;
+      connectedAt?: Date;
     };
     /**
      * 3PL / logistics provider — stores and ships inventory on the seller's
@@ -1093,6 +1102,11 @@ const StoreSchema = new Schema<IStore>(
           country: { type: String },
         },
         autoDispatch: { type: Boolean, default: true },
+        boutiqueIdMD: { type: String, trim: true },
+        storeIdMD: { type: String, trim: true },
+        linkStatus: { type: String, enum: ['off', 'pending', 'ready', 'error'] },
+        lastError: { type: String },
+        connectedAt: { type: Date },
       },
       logistics: {
         provider: { type: String, enum: ['mogadelivery', 'shipbob', 'cubyn', 'amazon-mcf', 'sendcloud', 'easyship', 'manual', 'other'] },

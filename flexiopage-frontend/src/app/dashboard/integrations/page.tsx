@@ -23,6 +23,7 @@ import { Label } from '@/components/ui/label';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { cn, storeAbsoluteUrl } from '@/lib/utils';
 import { PageHeader } from '@/components/dashboard/page-header';
+import { MogaDeliveryCard } from '@/components/dashboard/moga-delivery-card';
 import { BrandLogo } from '@/components/dashboard/brand-logo';
 import {
   Globe,
@@ -66,6 +67,7 @@ interface DeliveryConfig {
   login?: string;
   pwd?: string;
   autoDispatch?: boolean;
+  linkStatus?: 'off' | 'pending' | 'ready' | 'error';
   pickupAddress?: PickupAddress;
 }
 
@@ -204,7 +206,13 @@ function shippingStatus(store: StoreDoc): { label: string; tone: 'ok' | 'warn' |
   if (store.storeType === 'digital') return { label: 'Boutique digitale', tone: 'muted' };
   if (bestLive(store) && isMogaLive(store)) return { label: 'Best Delivery prioritaire', tone: 'warn' };
   if (bestLive(store)) return { label: 'Best Delivery actif', tone: 'ok' };
-  if (isMogaLive(store)) return { label: 'MogaDelivery actif', tone: 'ok' };
+  if (isMogaLive(store)) {
+    const link = store.integrations?.delivery?.linkStatus;
+    if (link === 'ready') return { label: 'Livraison prête', tone: 'ok' };
+    if (link === 'error') return { label: 'Livraison en erreur', tone: 'warn' };
+    if (link === 'pending') return { label: 'Livraison en attente', tone: 'warn' };
+    return { label: 'Livraison activée', tone: 'warn' };
+  }
   if (mogaOnboarded(store)) return { label: 'Moga enregistré, dispatch off', tone: 'warn' };
   return { label: 'Non connectée', tone: 'muted' };
 }
@@ -1101,146 +1109,34 @@ function LogisticsPanel({ store, onSaved }: { store: StoreDoc; onSaved: () => Pr
   const delivery = store.integrations?.delivery;
   const initial = logistics.provider === 'mogadelivery' || isMogaLive(store) ? 'mogadelivery' : 'manual';
   const [provider, setProvider] = useState(initial);
-  const [enabled, setEnabled] = useState(isMogaLive(store));
-  const [autoForward, setAutoForward] = useState(
-    delivery?.provider === 'mogadelivery'
-      ? (delivery.autoDispatch ?? true)
-      : (logistics.autoForward ?? true),
-  );
-  const [baseUrl, setBaseUrl] = useState(logistics.baseUrl || delivery?.baseUrl || '');
   const [saving, setSaving] = useState(false);
-  const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [savedOk, setSavedOk] = useState(false);
-  const confirm = useConfirm();
 
   const isMoga = provider === 'mogadelivery';
   const country = (store.settings?.country || '').trim().toUpperCase();
   const savedKind = logistics.provider === 'mogadelivery' || isMogaLive(store) ? 'mogadelivery' : 'manual';
-  const dirty =
-    (isMoga ? 'mogadelivery' : 'manual') !== savedKind ||
-    (isMoga && (
-      enabled !== isMogaLive(store) ||
-      autoForward !== (delivery?.provider === 'mogadelivery' ? (delivery.autoDispatch ?? true) : (logistics.autoForward ?? true)) ||
-      baseUrl !== (logistics.baseUrl || delivery?.baseUrl || '')
-    ));
-
-  function buildMogaPatch(nextEnabled: boolean): Partial<NonNullable<StoreDoc['integrations']>> {
-    const keepBest = delivery?.provider === 'bestdelivery';
-    return {
-      logistics: {
-        provider: 'mogadelivery',
-        enabled: nextEnabled,
-        autoForward,
-        baseUrl: baseUrl.trim() || undefined,
-        ...(logistics.webhookSecret ? { webhookSecret: logistics.webhookSecret } : {}),
-        ...(logistics.apiKey ? { apiKey: logistics.apiKey } : {}),
-      },
-      delivery: keepBest
-        ? delivery
-        : {
-            ...(delivery || {}),
-            provider: 'mogadelivery',
-            enabled: nextEnabled,
-            autoDispatch: autoForward,
-            baseUrl: baseUrl.trim() || delivery?.baseUrl || undefined,
-          },
-    };
-  }
+  const dirty = !isMoga && savedKind === 'mogadelivery';
 
   async function handleSave() {
+    if (isMoga) return;
     setSaving(true);
     setError(null);
     setNotice(null);
     setSavedOk(false);
     try {
-      if (!isMoga) {
-        const patch: Partial<NonNullable<StoreDoc['integrations']>> = {
-          logistics: { provider: 'manual', enabled: false, autoForward: false },
-        };
-        if (delivery?.provider === 'mogadelivery') {
-          patch.delivery = { ...delivery, provider: 'manual', enabled: false, autoDispatch: false };
-        }
-        await saveIntegrations(store, patch);
-      } else {
-        await saveIntegrations(store, buildMogaPatch(enabled));
-      }
-      await onSaved();
-      setSavedOk(true);
-    } catch (err) {
-      setError(extractApiError(err, 'Enregistrement impossible.'));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleConnect() {
-    if (country.length !== 2) {
-      setError('Indique le pays de la boutique (2 lettres) dans Identité avant de connecter MogaDelivery.');
-      return;
-    }
-    setConnecting(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await storesApi.connectMogaDelivery(store._id, { country });
-      const fresh = await storesApi.list();
-      const current = ((fresh.data.stores as StoreDoc[]) || []).find((s) => s._id === store._id) || store;
-      const bestStill = current.integrations?.delivery?.provider === 'bestdelivery' && current.integrations.delivery.enabled;
-      await saveIntegrations(current, {
-        logistics: {
-          ...(current.integrations?.logistics || {}),
-          provider: 'mogadelivery',
-          enabled: true,
-          autoForward: true,
-        },
-        ...(bestStill ? {} : {
-          delivery: {
-            ...(current.integrations?.delivery || {}),
-            provider: 'mogadelivery',
-            enabled: true,
-            autoDispatch: true,
-          },
-        }),
-      });
-      setEnabled(true);
-      setProvider('mogadelivery');
-      await onSaved();
-      setNotice(res.data.mode === 'auto'
-        ? 'Boutique enregistrée chez MogaDelivery. L’authentification utilise le secret plateforme.'
-        : (res.data.message || 'Demande à MogaDelivery d’enregistrer le Store ID ci-dessous. Aucune clé secrète à leur envoyer.'));
-    } catch (err) {
-      setError(extractApiError(err, 'Connexion MogaDelivery impossible.'));
-    } finally {
-      setConnecting(false);
-    }
-  }
-
-  async function handleDisconnect() {
-    const ok = await confirm({
-      title: 'Déconnecter MogaDelivery ?',
-      description: 'Les commandes ne seront plus envoyées à MogaDelivery. Le Store ID déjà communiqué reste valable pour une reconnexion.',
-      confirmLabel: 'Déconnecter',
-      tone: 'destructive',
-    });
-    if (!ok) return;
-    setSaving(true);
-    setError(null);
-    try {
       const patch: Partial<NonNullable<StoreDoc['integrations']>> = {
         logistics: { provider: 'manual', enabled: false, autoForward: false },
       };
       if (delivery?.provider === 'mogadelivery') {
-        patch.delivery = { ...delivery, provider: 'manual', enabled: false, autoDispatch: false };
+        patch.delivery = { ...delivery, provider: 'manual', enabled: false, autoDispatch: false, linkStatus: 'off' };
       }
       await saveIntegrations(store, patch);
-      setProvider('manual');
-      setEnabled(false);
       await onSaved();
       setSavedOk(true);
     } catch (err) {
-      setError(extractApiError(err, 'Déconnexion impossible.'));
+      setError(extractApiError(err, 'Enregistrement impossible.'));
     } finally {
       setSaving(false);
     }
@@ -1262,88 +1158,18 @@ function LogisticsPanel({ store, onSaved }: { store: StoreDoc; onSaved: () => Pr
               icon={<Warehouse className="h-5 w-5" />}
               logoUrl={'logoUrl' in p ? p.logoUrl : undefined}
               selected={provider === p.id}
-              active={p.id === 'mogadelivery' && isMogaLive(store) && provider === p.id}
+              active={p.id === 'mogadelivery' && store.integrations?.delivery?.linkStatus === 'ready' && provider === p.id}
               comingSoon={p.comingSoon}
               onSelect={() => {
                 setProvider(p.id);
                 setSavedOk(false);
-                if (p.id === 'mogadelivery') setEnabled(true);
               }}
             />
           ))}
         </div>
 
         {isMoga ? (
-          <>
-            <div className="space-y-4 rounded-2xl border border-border/60 bg-muted/20 p-4">
-              <div className="flex items-start gap-2.5">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-                  <Info className="h-4 w-4" />
-                </span>
-                <div>
-                  <h3 className="text-sm font-semibold">Connexion MogaDelivery</h3>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    Le secret HMAC est celui de la plateforme. Tu n’as pas de clé à générer ni à coller. MogaDelivery identifie la boutique avec le Store ID.
-                  </p>
-                </div>
-              </div>
-              <div>
-                <Label>Store ID</Label>
-                <div className="mt-1.5 flex items-center gap-2">
-                  <code className="min-w-0 flex-1 truncate rounded-md border border-border/60 bg-card px-3 py-2 font-mono text-xs">{store._id}</code>
-                  <CopyButton value={store._id} />
-                </div>
-              </div>
-              {country.length === 2 ? (
-                <p className="text-xs text-muted-foreground">Pays utilisé pour l’onboarding : <span className="font-medium text-foreground">{country}</span></p>
-              ) : (
-                <p className="text-xs text-amber-800">
-                  Pays manquant.{' '}
-                  <Link href={`/dashboard/stores/${store._id}?block=identity`} className="font-medium underline">Renseigne-le dans Identité</Link>
-                  {' '}(code à 2 lettres) avant la connexion automatique.
-                </p>
-              )}
-              <Button type="button" onClick={handleConnect} disabled={connecting || country.length !== 2} className="gap-2">
-                {connecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plug className="h-4 w-4" />}
-                {isMogaLive(store) ? 'Resynchroniser' : 'Connecter MogaDelivery'}
-              </Button>
-              {mogaOnboarded(store) && !isMogaLive(store) && (
-                <p className="text-xs text-amber-800">La boutique est connue de MogaDelivery, mais le dispatch est coupé. Active l’intégration puis enregistre.</p>
-              )}
-            </div>
-
-            <ToggleRow
-              checked={enabled}
-              onChange={(v) => { setEnabled(v); setSavedOk(false); }}
-              label="Activer l’envoi des commandes"
-              sublabel={bestLive(store)
-                ? 'Best Delivery reste prioritaire tant qu’il est activé. MogaDelivery prendra le relais s’il est coupé.'
-                : 'Chaque nouvelle commande part chez MogaDelivery.'}
-            />
-            <ToggleRow
-              checked={autoForward}
-              onChange={(v) => { setAutoForward(v); setSavedOk(false); }}
-              label="Envoi automatique"
-              sublabel="Décoche pour ne dispatcher qu’à la main depuis Commandes."
-            />
-            <div className="rounded-xl border border-border/60 bg-card px-3 py-2 text-xs text-muted-foreground">
-              Chaque produit doit avoir le même SKU dans FlexioPage et dans MogaDelivery. Le SKU se pose sur la fiche produit.
-            </div>
-            <details className="rounded-xl border border-border/60 bg-card">
-              <summary className="cursor-pointer px-4 py-3 text-sm font-medium">URL d’envoi (optionnel)</summary>
-              <div className="border-t border-border/60 p-4">
-                <Label htmlFor="moga-url">Endpoint MogaDelivery</Label>
-                <Input
-                  id="moga-url"
-                  value={baseUrl}
-                  onChange={(e) => { setBaseUrl(e.target.value); setSavedOk(false); }}
-                  placeholder="https://api.admin-mogadelivery.com/api/webhooks/flexiopage"
-                  className="mt-1.5 h-10 font-mono text-xs"
-                />
-                <p className="mt-1 text-xs text-muted-foreground">Laisse vide pour l’endpoint de production.</p>
-              </div>
-            </details>
-          </>
+          <MogaDeliveryCard storeId={store._id} country={country} onChanged={onSaved} />
         ) : (
           <p className="text-sm text-muted-foreground">
             Aucun 3PL. Les commandes suivent uniquement la société de livraison, ou restent manuelles.
@@ -1358,12 +1184,7 @@ function LogisticsPanel({ store, onSaved }: { store: StoreDoc; onSaved: () => Pr
           onSave={handleSave}
           error={error}
           success={savedOk ? 'Logistique enregistrée.' : null}
-          idle={isMogaLive(store) ? 'MogaDelivery actif.' : 'Aucune logistique active.'}
-          extra={isMogaLive(store) ? (
-            <Button variant="outline" onClick={handleDisconnect} disabled={saving} className="h-11 w-full gap-2 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive sm:w-auto">
-              <Power className="h-4 w-4" /> Déconnecter
-            </Button>
-          ) : null}
+          idle={store.integrations?.delivery?.linkStatus === 'ready' ? 'Livraison prête.' : 'Choisis un prestataire.'}
         />
       </div>
     </Card>
