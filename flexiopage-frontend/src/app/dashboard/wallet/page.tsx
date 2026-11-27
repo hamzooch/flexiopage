@@ -162,7 +162,10 @@ export default function WalletPage() {
         if (r.data.gateways.includes('cinetpay')) setGwGateway('cinetpay');
         else if (r.data.gateways.includes('stripe')) setGwGateway('stripe');
       })
-      .catch(() => setGateways([]));
+      .catch(() => {
+        setCinetpayReady(false);
+        setStripeReady(false);
+      });
   }, []);
 
   useEffect(() => {
