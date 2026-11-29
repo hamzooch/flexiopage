@@ -106,14 +106,12 @@ export function ProductMarketPricing({
     const market = activeMarkets.find((m) => m.country === cc);
     if (!market) return;
     const merged: MarketPricingEntry = {
-      country: cc,
-      currency: market.currency,
       price: existing?.price ?? 0,
       compareAtPrice: existing?.compareAtPrice,
       stock: existing?.stock,
       available: existing?.available !== false,
       ...patch,
-      country: cc,              // lock these two no matter what patch says
+      country: cc,
       currency: market.currency,
     };
     const next = value.filter((e) => e.country.toUpperCase() !== cc);
