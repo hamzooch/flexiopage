@@ -450,6 +450,8 @@ export interface IStore extends Document {
           icon: 'truck' | 'shield' | 'refresh' | 'lock' | 'headset' | 'gift' | 'clock' | 'star' | 'leaf' | 'banknote';
           label: string;
           sublabel?: string;
+          /** Image 640×160 qui remplace le texte du badge. */
+          imageUrl?: string;
         }>;
         /** Show the testimonials block on the product page. */
         showTestimonials?: boolean;
@@ -977,8 +979,9 @@ const StoreSchema = new Schema<IStore>(
                 enum: ['truck', 'shield', 'refresh', 'lock', 'headset', 'gift', 'clock', 'star', 'leaf', 'banknote'],
                 required: true,
               },
-              label: { type: String, required: true, trim: true },
+              label: { type: String, trim: true, default: '' },
               sublabel: { type: String, trim: true },
+              imageUrl: { type: String, trim: true },
             },
           ],
           showTestimonials: { type: Boolean, default: false },

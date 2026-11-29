@@ -386,6 +386,18 @@ export const SETTINGS_LANGUAGES = [
 
 export type SettingsGroup = 'arab' | 'africa' | 'other';
 
+const regionNames = new Intl.DisplayNames(['fr'], { type: 'region' });
+
+/** Libellé français d'un code pays. Le repli sert pour l'option vide. */
+export function frenchCountryName(code: string, fallback: string): string {
+  if (!code) return fallback;
+  try {
+    return regionNames.of(code) || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export const SETTINGS_COUNTRIES: { code: string; label: string; currency: string; arab: boolean; group: SettingsGroup }[] = [
   { code: '',   label: '— Aucun —',              currency: '',    arab: false, group: 'other' },
   { code: 'SA', label: 'Saudi Arabia',           currency: 'SAR', arab: true,  group: 'arab' },

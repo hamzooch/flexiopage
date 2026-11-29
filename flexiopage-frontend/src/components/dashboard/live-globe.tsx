@@ -5,7 +5,9 @@
  * (canvas WebGL). Les continents (Afrique, Europe, …) sont tracés en sombre
  * sur un océan clair en thème clair, et l'inverse en thème sombre. Le globe
  * s'ouvre face à l'Afrique et l'Europe.
- * Deux séries de marqueurs :
+ * Deux séries de marqueurs, dessinés en HTML (pas par cobe) pour qu'un
+ * point qui arrive sur le bord gauche ou droit rétrécisse et passe
+ * derrière le globe au lieu de flotter à côté :
  *
  *   - points oranges : visiteurs actifs sur la boutique (5 dernières min)
  *   - points verts   : commandes fraîches (30 dernières min). Une
@@ -88,13 +90,19 @@ function phiFacingLng(lng: number): number {
   return ((270 - lng) * Math.PI) / 180;
 }
 
+/**
+ * Disque des continents dans le canvas, en % du côté.
+ * Cobe dessine la sphère dans un rayon 0.8, puis applique `scale`.
+ */
+const GLOBE_DISC_PCT = (GLOBE_RADIUS * GLOBE_SCALE * 100) / 2;
+
 /** Projette un point (lat, lng) sur le canvas, même rotation que cobe. */
 function projectOnGlobe(
   lat: number,
   lng: number,
   phi: number,
   scale: number,
-): { x: number; y: number; front: boolean } {
+): { x: number; y: number; z: number } {
   const latR = (lat * Math.PI) / 180;
   const lngR = (lng * Math.PI) / 180;
   const cosLat = Math.cos(latR);
@@ -112,7 +120,8 @@ function projectOnGlobe(
   return {
     x: ((lx * r + 1) / 2) * 100,
     y: ((1 - (ly * r + 1) / 2)) * 100,
-    front: lz > 0.12,
+    // 1 face caméra, 0 sur le bord gauche/droit, négatif derrière.
+    z: lz,
   };
 }
 
@@ -259,8 +268,6 @@ export function LiveGlobe({ storeId, fallbackCountry, className }: LiveGlobeProp
   // Globe lifecycle — un seul renderer par montage. On lit `markers` et
   // `targetPhi` via refs pour éviter de détruire/recréer le canvas à chaque
   // tick (coûteux : WebGL context init).
-  const markersRef = useRef(markers);
-  markersRef.current = markers;
   const targetPhiRef = useRef(targetPhi);
   targetPhiRef.current = targetPhi;
   const reducedRef = useRef(!!prefersReducedMotion);
@@ -268,6 +275,7 @@ export function LiveGlobe({ storeId, fallbackCountry, className }: LiveGlobeProp
   const darkRef = useRef(dark);
   darkRef.current = dark;
   const labelsRef = useRef<HTMLDivElement | null>(null);
+  const dotsRef = useRef<HTMLDivElement | null>(null);
   const phiRef = useRef(targetPhi);
 
   useEffect(() => {
@@ -279,24 +287,35 @@ export function LiveGlobe({ storeId, fallbackCountry, className }: LiveGlobeProp
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     let cancelled = false;
 
-    const buildCobeMarkers = () =>
-      markersRef.current.map((m) => ({
-        location: [m.lat, m.lng] as [number, number],
-        size: m.kind === 'order' ? 0.07 : 0.05,
-        color: (m.kind === 'order' ? [0.08, 0.78, 0.48] : [1, 0.48, 0.08]) as [number, number, number],
-      }));
+    const placeMarker = (node: HTMLElement) => {
+      const lat = Number(node.dataset.lat);
+      const lng = Number(node.dataset.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+      const p = projectOnGlobe(lat, lng, phi, GLOBE_SCALE);
+      node.style.left = `${p.x}%`;
+      node.style.top = `${p.y}%`;
+      return p;
+    };
 
     const placeLabels = () => {
-      const layer = labelsRef.current;
-      if (!layer) return;
-      layer.querySelectorAll<HTMLElement>('[data-pin]').forEach((node) => {
-        const lat = Number(node.dataset.lat);
-        const lng = Number(node.dataset.lng);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-        const p = projectOnGlobe(lat, lng, phi, GLOBE_SCALE);
-        node.style.left = `${p.x}%`;
-        node.style.top = `${p.y}%`;
-        node.style.opacity = p.front ? '1' : '0';
+      // Les points WebGL de cobe sont des pastilles écran : sur le bord
+      // gauche ou droit elles dépassent du disque au lieu de passer derrière.
+      // On les dessine en HTML et on les réduit jusqu'à les cacher avant le bord.
+      dotsRef.current?.querySelectorAll<HTMLElement>('[data-dot]').forEach((node) => {
+        const p = placeMarker(node);
+        if (!p) return;
+        const fade = p.z > 0.06 ? Math.min(1, (p.z - 0.06) / 0.3) : 0;
+        node.style.opacity = String(fade);
+        node.style.transform = `translate(-50%, -50%) scale(${0.25 + 0.75 * fade})`;
+      });
+      labelsRef.current?.querySelectorAll<HTMLElement>('[data-pin]').forEach((node) => {
+        const p = placeMarker(node);
+        if (!p) return;
+        const show = p.z > 0.22;
+        node.style.opacity = show ? '1' : '0';
+        // Près du bord, le nom part vers l'intérieur pour ne pas être coupé.
+        const shiftX = p.x < 30 ? '6px' : p.x > 70 ? 'calc(-100% - 6px)' : '-50%';
+        node.style.transform = `translate(${shiftX}, -130%)`;
       });
     };
 
@@ -346,7 +365,6 @@ export function LiveGlobe({ storeId, fallbackCountry, className }: LiveGlobeProp
       const patch: Partial<COBEOptions> = {
         phi,
         theta: GLOBE_THETA,
-        markers: buildCobeMarkers(),
       };
       if (buf !== sentWidth && buf > 0) {
         patch.width = buf;
@@ -371,7 +389,7 @@ export function LiveGlobe({ storeId, fallbackCountry, className }: LiveGlobeProp
         theta: GLOBE_THETA,
         markerColor: [1, 0.48, 0.08],
         scale: GLOBE_SCALE,
-        markers: buildCobeMarkers(),
+        markers: [],
         ...palette(),
       });
       canvas.style.opacity = '0';
@@ -424,7 +442,7 @@ export function LiveGlobe({ storeId, fallbackCountry, className }: LiveGlobeProp
   const celebrationPos = useMemo(() => {
     if (!celebrationMarker) return null;
     const p = projectOnGlobe(celebrationMarker.lat, celebrationMarker.lng, targetPhi, GLOBE_SCALE);
-    if (!p.front) return null;
+    if (p.z <= 0.12) return null;
     return { left: `${p.x}%`, top: `${p.y}%` };
   }, [celebrationMarker, targetPhi]);
 
@@ -466,6 +484,28 @@ export function LiveGlobe({ storeId, fallbackCountry, className }: LiveGlobeProp
             aria-hidden
           />
 
+          <div
+            ref={dotsRef}
+            className="pointer-events-none absolute inset-0"
+            style={{ clipPath: `circle(${GLOBE_DISC_PCT}% at 50% 50%)` }}
+          >
+            {markers.map((m) => (
+              <span
+                key={m.id}
+                data-dot=""
+                data-lat={m.lat}
+                data-lng={m.lng}
+                className={cn(
+                  'absolute block rounded-full',
+                  m.kind === 'order'
+                    ? 'h-3 w-3 bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.9)]'
+                    : 'h-2.5 w-2.5 bg-orange-500 shadow-[0_0_8px_rgba(249,115,22,0.9)]',
+                )}
+                style={{ opacity: 0 }}
+              />
+            ))}
+          </div>
+
           <div ref={labelsRef} className="pointer-events-none absolute inset-0">
             {pins.map((pin) => (
               <div
@@ -473,7 +513,7 @@ export function LiveGlobe({ storeId, fallbackCountry, className }: LiveGlobeProp
                 data-pin=""
                 data-lat={pin.lat}
                 data-lng={pin.lng}
-                className="absolute -translate-x-1/2 -translate-y-[130%] whitespace-nowrap rounded-full bg-background/90 px-1.5 py-0.5 text-[10px] font-semibold text-foreground shadow-sm ring-1 ring-black/10"
+                className="absolute whitespace-nowrap rounded-full bg-background/90 px-1.5 py-0.5 text-[10px] font-semibold text-foreground shadow-sm ring-1 ring-black/10"
                 style={{ opacity: 0 }}
               >
                 <span className="mr-1" aria-hidden>

@@ -2,7 +2,7 @@ import { Response } from 'express';
 import validator from 'validator';
 import { AuthRequest } from '../middleware/auth.middleware';
 import * as productService from '../services/product.service';
-import type { IDigitalAsset, ICourseModule, DigitalKind, IProductPageVariant, IProductPageVariantOverrides } from '../models/Product.model';
+import type { IDigitalAsset, ICourseModule, DigitalKind, IProductPageVariant, IProductPageVariantOverrides, IProductPricing } from '../models/Product.model';
 import mongoose from 'mongoose';
 import { generateProductDescription as runProductDescription } from '../services/product-ai.service';
 import { chargeAiGeneration, getOrCreateWallet, aiCostInCurrency } from '../services/wallet.service';
@@ -133,6 +133,46 @@ function normalizeDriveUrl(raw: string): string {
  * on force `kind` dans l'enum, et on normalise les URLs Drive pour les
  * assets `kind: 'link'` afin que le portail puisse servir le fichier.
  */
+/**
+ * Prix + stock par pays envoyés depuis le dashboard. On accepte des entrées
+ * partielles mais on rejette toute ligne sans country/currency ou avec un
+ * prix non valide — c'est la clé que le storefront utilise pour router.
+ * Retourne `undefined` quand le champ n'a pas été envoyé (préserve l'existant).
+ */
+function sanitizeMarketPricing(value: unknown): IProductPricing[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) return [];
+  const out: IProductPricing[] = [];
+  const seen = new Set<string>();
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object') continue;
+    const e = entry as Partial<IProductPricing>;
+    const country = typeof e.country === 'string' ? e.country.trim().toUpperCase() : '';
+    const currency = typeof e.currency === 'string' ? e.currency.trim().toUpperCase() : '';
+    const price = typeof e.price === 'number' ? e.price : parseFloat(String(e.price ?? ''));
+    if (!country || country.length !== 2) continue;
+    if (!currency || currency.length !== 3) continue;
+    if (!Number.isFinite(price) || price < 0) continue;
+    if (seen.has(country)) continue;  // 1 entrée max par pays — on garde la 1ère
+    seen.add(country);
+    const compareRaw = typeof e.compareAtPrice === 'number'
+      ? e.compareAtPrice
+      : parseFloat(String(e.compareAtPrice ?? ''));
+    const stockRaw = typeof e.stock === 'number'
+      ? e.stock
+      : parseInt(String(e.stock ?? ''), 10);
+    out.push({
+      country,
+      currency,
+      price,
+      compareAtPrice: Number.isFinite(compareRaw) && compareRaw > 0 ? compareRaw : undefined,
+      stock: Number.isFinite(stockRaw) && stockRaw >= 0 ? stockRaw : undefined,
+      available: e.available !== false,
+    });
+  }
+  return out;
+}
+
 function sanitizeDigitalAssets(value: unknown): IDigitalAsset[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const out: IDigitalAsset[] = [];
@@ -221,6 +261,7 @@ export async function createProduct(req: AuthRequest, res: Response): Promise<vo
     type: body.type || 'physical',
     price: body.price,
     compareAtPrice: body.compareAtPrice,
+    pricing: sanitizeMarketPricing(body.pricing),
     cost: body.cost,
     shippingCost: body.shippingCost,
     packagingCost: body.packagingCost,
@@ -440,6 +481,7 @@ export async function updateProduct(req: AuthRequest, res: Response): Promise<vo
     type: body.type,
     price: body.price,
     compareAtPrice: body.compareAtPrice,
+    pricing: sanitizeMarketPricing(body.pricing),
     cost: body.cost,
     shippingCost: body.shippingCost,
     packagingCost: body.packagingCost,

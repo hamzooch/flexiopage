@@ -6,7 +6,7 @@
  *   1. Bandeau du jour — ventes, commandes, file d'appels, encaissé
  *   2. À faire maintenant — rappels, confirmation, expédition, relances
  *   3. Courbe des ventes, globe live, objectif du mois, santé COD
- *   4. Top produits et dernières commandes
+ *   4. Produits les plus visités, top ventes et dernières commandes
  *
  * Sur mobile les actions passent avant les chiffres, et la courbe est repliée.
  * Trafic, appareils, ventes par heure et moyens de paiement vivent sur Analytics.
@@ -43,6 +43,7 @@ import {
   PhoneCall,
   Pencil,
   Globe2,
+  Eye,
 } from 'lucide-react';
 import {
   Area,
@@ -179,6 +180,7 @@ export default function DashboardOverviewPage() {
   );
   const activeStoreId = activeStore?._id;
   const currency = analytics?.currency || activeStore?.settings?.currency || 'USD';
+  const usd = activeStore?.storeType === 'digital' ? analytics?.usd : undefined;
 
   // ── Load analytics, abandoned carts, products in parallel ────────
   const loadActiveStoreData = useCallback(async (signal?: { cancelled: boolean }) => {
@@ -503,6 +505,7 @@ export default function DashboardOverviewPage() {
               icon={Wallet}
               tone="emerald"
               loading={loadingAnalytics && !analytics}
+              footnote={usd ? `≈ ${formatCurrency(usd.sales, 'USD')}` : undefined}
             />
             <KpiCard
               label="Commandes"
@@ -536,13 +539,14 @@ export default function DashboardOverviewPage() {
                 icon={Banknote}
                 tone="indigo"
                 loading={loadingAnalytics && !analytics}
+                footnote={usd ? `≈ ${formatCurrency(usd.revenue, 'USD')}` : undefined}
               />
             </div>
           </section>
 
           {analytics && (
             <div className="hidden flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground lg:flex">
-              <span>Panier moyen <strong className="font-semibold text-foreground">{formatCurrency(k?.averageOrderValue.value ?? 0, currency)}</strong></span>
+              <span>Panier moyen <strong className="font-semibold text-foreground">{formatCurrency(k?.averageOrderValue.value ?? 0, currency)}</strong>{usd ? <span> · ≈ {formatCurrency(usd.averageOrderValue, 'USD')}</span> : null}</span>
               <span>Vues <strong className="font-semibold text-foreground">{(k?.pageViews.value ?? 0).toLocaleString('fr-FR')}</strong></span>
               <span>Conversion <strong className="font-semibold text-foreground">{(k?.conversionRate.value ?? 0).toFixed(2)}%</strong></span>
               <Link href="/dashboard/analytics" className="font-semibold text-primary hover:underline">
@@ -578,6 +582,7 @@ export default function DashboardOverviewPage() {
             previousTimeseries={analytics?.previousTimeseries || []}
             range={range}
             currency={currency}
+            usdSales={usd?.sales}
             loading={loadingAnalytics && !analytics}
           />
           <div className="flex min-w-0 flex-col gap-4">
@@ -605,21 +610,28 @@ export default function DashboardOverviewPage() {
         </section>
       )}
 
-      {/* ── Ce qui se vend. ── */}
+      {/* ── Ce qui se vend, et ce qui attire. ── */}
       {activeStore && (
-        <section className="order-3 grid min-w-0 gap-4 lg:order-4 lg:grid-cols-2">
-          <TopProductsCard
-            items={analytics?.topProducts || []}
-            currency={currency}
+        <section className="order-3 min-w-0 space-y-4 lg:order-4">
+          <MostViewedCard
+            items={analytics?.topViewed || []}
             loading={loadingAnalytics && !analytics}
             storeId={activeStoreId!}
           />
-          <RecentOrdersCard
-            items={analytics?.recentOrders || []}
-            currency={currency}
-            loading={loadingAnalytics && !analytics}
-            storeId={activeStoreId!}
-          />
+          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+            <TopProductsCard
+              items={analytics?.topProducts || []}
+              currency={currency}
+              loading={loadingAnalytics && !analytics}
+              storeId={activeStoreId!}
+            />
+            <RecentOrdersCard
+              items={analytics?.recentOrders || []}
+              currency={currency}
+              loading={loadingAnalytics && !analytics}
+              storeId={activeStoreId!}
+            />
+          </div>
         </section>
       )}
     </div>
@@ -673,7 +685,7 @@ function KpiMoney({ amount, currency }: { amount: number; currency: string }) {
 }
 
 function KpiCard({
-  label, value, deltaPct, previousValue, icon: Icon, tone, loading, hint,
+  label, value, deltaPct, previousValue, icon: Icon, tone, loading, hint, footnote,
 }: {
   label: string;
   value: ReactNode;
@@ -683,6 +695,7 @@ function KpiCard({
   tone: keyof typeof KPI_TONE;
   loading?: boolean;
   hint?: string;
+  footnote?: string;
 }) {
   const t = KPI_TONE[tone];
   const positive = typeof deltaPct === 'number' && deltaPct > 0;
@@ -707,6 +720,9 @@ function KpiCard({
       <AutoFitValue className="mt-2 text-xl font-extrabold tracking-tight sm:text-2xl">
         {loading ? <span className="inline-block h-6 w-16 animate-pulse rounded bg-muted" /> : value}
       </AutoFitValue>
+      {!loading && footnote && (
+        <p className="mt-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">{footnote}</p>
+      )}
       {!loading && deltaPct !== null && (
         <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
           <span
@@ -918,12 +934,13 @@ const ACTION_TONE: Record<'amber' | 'rose' | 'violet' | 'indigo', string> = {
 // ─────────────────────────────────────────────────────────────────────
 
 function RevenueChart({
-  timeseries, previousTimeseries, range, currency, loading,
+  timeseries, previousTimeseries, range, currency, usdSales, loading,
 }: {
   timeseries: Array<{ date: string; revenue: number; sales: number; orders: number; paid: number }>;
   previousTimeseries: Array<{ date: string; revenue: number; sales: number; orders: number; paid: number }>;
   range: RangeKey;
   currency: string;
+  usdSales?: number;
   loading?: boolean;
 }) {
   // Toggle entre Ventes (valeur en devise) et Commandes (nb).
@@ -992,7 +1009,7 @@ function RevenueChart({
             {loading
               ? 'Chargement…'
               : metric === 'sales'
-                ? `${formatCurrency(currentTotal, currency)} · ${totalOrders} commande${totalOrders > 1 ? 's' : ''}`
+                ? `${formatCurrency(currentTotal, currency)}${typeof usdSales === 'number' ? ` · ≈ ${formatCurrency(usdSales, 'USD')}` : ''} · ${totalOrders} commande${totalOrders > 1 ? 's' : ''}`
                 : `${currentTotal} commande${currentTotal > 1 ? 's' : ''} · ${formatCurrency(totalSales, currency)}`}
           </p>
         </div>
@@ -1099,6 +1116,89 @@ function RevenueChart({
           </ResponsiveContainer>
         )}
       </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Most viewed products — 3 fiches, même période que le reste du dashboard
+// ─────────────────────────────────────────────────────────────────────
+
+function MostViewedCard({
+  items, loading, storeId,
+}: {
+  items: NonNullable<StoreAnalyticsRich['topViewed']>;
+  loading?: boolean;
+  storeId: string;
+}) {
+  return (
+    <div className="overflow-hidden rounded-2xl border border-border/60 bg-card">
+      <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
+        <div>
+          <h3 className="text-sm font-bold">Les plus visités</h3>
+          <p className="text-[10px] text-muted-foreground">Fiches produit ouvertes sur la période</p>
+        </div>
+        <Link href="/dashboard/tracking">
+          <Button variant="ghost" size="sm" className="gap-1 rounded-lg text-xs">
+            Suivi
+            <ChevronRight className="h-3.5 w-3.5" />
+          </Button>
+        </Link>
+      </div>
+      {loading ? (
+        <ul className="grid sm:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className="flex items-center gap-3 px-4 py-3">
+              <div className="h-10 w-10 animate-pulse rounded-lg bg-muted" />
+              <div className="flex-1 space-y-1.5">
+                <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
+                <div className="h-2 w-1/2 animate-pulse rounded bg-muted/70" />
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : items.length === 0 ? (
+        <div className="p-6 text-center text-xs text-muted-foreground">
+          Aucune visite sur cette période.
+        </div>
+      ) : (
+        <ul className="grid sm:grid-cols-3 sm:divide-x sm:divide-border/60">
+          {items.map((p, i) => (
+            <li key={p.productId} className="border-b border-border/60 last:border-b-0 sm:border-b-0">
+              <Link
+                href={`/dashboard/products/${p.productId}?storeId=${storeId}`}
+                className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40"
+              >
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-sky-500/10 text-[10px] font-bold text-sky-700">
+                  {i + 1}
+                </span>
+                {p.image ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img src={mediaUrl(p.image)} alt="" className="h-9 w-9 shrink-0 rounded-md object-cover" />
+                ) : (
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-muted">
+                    <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-semibold">{p.name}</div>
+                  <div className="text-[10px] text-muted-foreground">
+                    {p.views.toLocaleString('fr-FR')} visite{p.views === 1 ? '' : 's'}
+                    {' · '}
+                    {p.orders.toLocaleString('fr-FR')} commande{p.orders === 1 ? '' : 's'}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-xs font-bold tabular-nums text-foreground">
+                    {p.conversionRate.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %
+                  </div>
+                  <div className="text-[10px] text-muted-foreground">des visites</div>
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -1542,7 +1642,7 @@ function EmptyState() {
       </div>
       <h2 className="mt-5 text-xl font-bold">Lance ta première boutique</h2>
       <p className="mt-1 max-w-md text-sm text-muted-foreground">
-        En 3 minutes : choisis un type, un thème, ajoute tes produits et tu peux commencer à vendre.
+        Choisis le type, le nom et le pays. Le thème et les produits se règlent juste après.
       </p>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
         <Link href="/dashboard/profile?create=1">

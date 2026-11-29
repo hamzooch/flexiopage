@@ -107,6 +107,12 @@ const PHYSICAL: Record<string, ThemeExample[]> = {
     { name: 'Casque futuriste', description: 'Exemple — casque imprimé. Remplace-le par ta pièce.', price: 150, category: '3D', image: img('afro3d-3') },
     { name: 'Figurine low-poly', description: 'Exemple — figurine imprimée. Remplace-la par ta pièce.', price: 60, category: '3D', image: img('afro3d-4'), badge: 'NEW' },
   ],
+  'pulse-live': [
+    { name: 'Casque Pulse Pro', description: 'Exemple — casque sans fil, réduction de bruit active. Remplace-le par ton hero product.', price: 149, compareAtPrice: 229, category: 'Audio', image: img('volt-3'), badge: 'BESTSELLER' },
+    { name: 'Écouteurs Nova', description: 'Exemple — true wireless, 32h d’autonomie. Remplace-les par ton produit.', price: 89, compareAtPrice: 129, category: 'Audio', image: img('volt-1'), badge: 'SALE' },
+    { name: 'Montre Pulse', description: 'Exemple — montre connectée, sommeil et sport. Remplace-la par ton produit.', price: 179, category: 'Wearables', image: img('volt-2'), badge: 'NEW' },
+    { name: 'Clavier compact', description: 'Exemple — clavier mécanique bas profil. Remplace-le par ton produit.', price: 129, category: 'Setup', image: img('volt-4') },
+  ],
 };
 
 const DIGITAL: Record<string, ThemeExample[]> = {
@@ -145,6 +151,12 @@ const DIGITAL: Record<string, ThemeExample[]> = {
     { name: 'Modèle 3D — Vase', description: 'Exemple digital — fichier 3D à télécharger. Remplace-le par ton modèle.', price: 25, category: 'Modèles 3D', image: img('afro3d-2'), digitalKind: 'download' },
     { name: 'Modèle 3D — Casque', description: 'Exemple digital — fichier 3D à télécharger. Remplace-le par ton modèle.', price: 40, category: 'Modèles 3D', image: img('afro3d-3'), digitalKind: 'download' },
     { name: 'Modèle 3D — Figurine', description: 'Exemple digital — fichier 3D à télécharger. Remplace-le par ton modèle.', price: 20, category: 'Modèles 3D', image: img('afro3d-4'), badge: 'NEW', digitalKind: 'download' },
+  ],
+  'pulse-live': [
+    { name: 'Formation "Vendre sa 1ère offre"', description: 'Exemple digital — formation vidéo, accès à vie. Remplace-la par ton offre.', price: 97, compareAtPrice: 197, category: 'Formations', image: img('sage-1'), badge: 'BESTSELLER', digitalKind: 'course' },
+    { name: 'Template landing qui convertit', description: 'Exemple digital — template prêt à utiliser. Remplace-le par ton produit.', price: 49, compareAtPrice: 79, category: 'Templates', image: img('pulse-1'), badge: 'SALE', digitalKind: 'download' },
+    { name: 'Pack scripts de vente', description: 'Exemple digital — 20 scripts éprouvés en PDF. Remplace-le par ton produit.', price: 29, category: 'Ebooks', image: img('lumen-1'), badge: 'NEW', digitalKind: 'download' },
+    { name: 'Coaching 1-to-1', description: 'Exemple digital — 1 heure en visio. Remplace-le par ton offre.', price: 199, category: 'Coaching', image: img('sage-2'), digitalKind: 'service' },
   ],
 };
 

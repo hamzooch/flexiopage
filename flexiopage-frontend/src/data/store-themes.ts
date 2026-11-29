@@ -1111,13 +1111,65 @@ const afro3dprod: StoreThemeTemplate = {
   }),
 };
 
+// ─────────────────────────────────────────────────────────────────────
+// PULSE LIVE — Universal · Direct-response, conversion-first
+// Hero cinétique avec rotating headline, live trust bar, sticky CTA
+// mobile, comparatif Nous vs Eux, countdown doux, garantie ribbon.
+// Pensé mobile-first pour les vendeurs qui lancent du trafic Meta/TikTok
+// et veulent une page qui convertit — pas juste qui "fait beau".
+// Palette : off-white chaud #FAFAF7 / indigo électrique #5B3DF5 /
+// lime punch #C8FF2E sur noir profond #0B0B0F. Un seul thème dans tout
+// le catalogue à avoir ce traitement "landing produit DTC".
+// ─────────────────────────────────────────────────────────────────────
+const pulseLive: StoreThemeTemplate = {
+  id: 'pulse-live',
+  name: 'Pulse Live',
+  tagline: 'Conversion-first · direct response · DTC viral',
+  description:
+    'Thème pensé pour la conversion : hero cinétique, bandeau de preuve sociale en direct, sticky CTA mobile, comparatif animé, compte à rebours doux. Palette off-white + indigo électrique + lime punch. Pour les vendeurs qui lancent du trafic payant Meta/TikTok et veulent une page qui transforme — pas juste qui fait beau. Gadgets, cosméto, accessoires, infoproduits.',
+  niche: 'general',
+  nicheLabel: 'Universel — Direct Response',
+  forStoreTypes: ['physical', 'digital'],
+  theme: makeTheme({
+    templateId: 'pulse-live',
+    primary: '#5b3df5',            // indigo électrique — CTAs, accents forts
+    primaryFg: '#ffffff',
+    accent: '#c8ff2e',             // lime punch — micro-accents, countdowns
+    background: '#fafaf7',         // off-white chaud, pas gris froid
+    surface: '#ffffff',
+    surfaceMuted: '#f4f3ee',
+    foreground: '#0b0b0f',         // noir profond mais pas pur
+    muted: '#6b6b75',
+    border: '#e6e4dd',
+    gradientFrom: '#5b3df5',
+    gradientTo: '#8b6fff',         // halo indigo doux pour les glows
+    fontHeading: '"Inter Tight", "Satoshi", "Inter", system-ui, sans-serif',
+    fontBody: '"Inter", system-ui, -apple-system, sans-serif',
+    fontDisplaySize: 'large',
+    borderRadius: 'large',
+    spacing: 'normal',
+    style: 'tech',
+    layout: {
+      hero: 'split',
+      productCard: 'classic',
+      gridColumns: 3,
+      nav: 'standard',
+      testimonials: 'carousel',
+      footer: 'split',
+    },
+    pattern: 'noise',              // trame subtile — pas de grille tech
+    shadow: 'glow',                // halo indigo sur CTA et cards
+    dark: false,
+  }),
+};
+
 export const STORE_THEME_TEMPLATES: StoreThemeTemplate[] = [
   // Physical stores
   comptoir, halle, maison, nova, carthago, volt, atelier, bloom, forge, prima, aurum, vinum,
   // Digital stores
   pulse, sage, studio, lumen,
   // Universal / multi-type
-  prism,
+  prism, pulseLive,
   // Founder-only VIP (filtré côté picker)
   afro3dprod,
 ];

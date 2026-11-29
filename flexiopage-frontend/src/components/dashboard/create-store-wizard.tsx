@@ -21,7 +21,7 @@ import { ThemePreviewGrid } from '@/components/dashboard/theme-preview-card';
 import { useAuthStore } from '@/stores/auth-store';
 import { isStaff } from '@/lib/is-staff';
 import { cn } from '@/lib/utils';
-import { timezoneForCountry, STORE_TIMEZONES, timezoneSelectGroups } from '@/lib/store-timezone';
+import { timezoneForCountry } from '@/lib/store-timezone';
 
 type StoreType = 'physical' | 'digital';
 
@@ -146,6 +146,21 @@ const STORE_CURRENCIES: { code: string; label: string; symbol: string }[] = [
   { code: 'CAD', label: 'Canadian Dollar',         symbol: 'CA$' },
 ];
 
+const regionNames = new Intl.DisplayNames(['fr'], { type: 'region' });
+
+function countryName(code: string, fallback: string): string {
+  try {
+    return regionNames.of(code) || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function currencyLabel(code: string): string {
+  const found = STORE_CURRENCIES.find((c) => c.code === code);
+  return found ? `${found.code} (${found.symbol})` : code;
+}
+
 type Step = 'idle' | 'choose-type' | 'choose-theme' | 'create-form';
 
 const TYPE_OPTIONS: {
@@ -194,10 +209,8 @@ export function CreateStoreWizard({ onCreated, triggerLabel = 'Créer une boutiq
   const [selectedType, setSelectedType] = useState<StoreType | null>(null);
   const [selectedTheme, setSelectedTheme] = useState<StoreThemeTemplate | null>(null);
   const [newName, setNewName] = useState('');
-  const [newDescription, setNewDescription] = useState('');
   const [newCountry, setNewCountry] = useState('');
-  const [newLanguage, setNewLanguage] = useState('');
-  const [newLanguageTouched, setNewLanguageTouched] = useState(false);
+  const [newLanguage, setNewLanguage] = useState('fr');
   const [newCurrency, setNewCurrency] = useState('USD');
   const [newTimezone, setNewTimezone] = useState('UTC');
   const [creating, setCreating] = useState(false);
@@ -208,10 +221,8 @@ export function CreateStoreWizard({ onCreated, triggerLabel = 'Créer une boutiq
     setSelectedType(null);
     setSelectedTheme(null);
     setNewName('');
-    setNewDescription('');
     setNewCountry('');
-    setNewLanguage('');
-    setNewLanguageTouched(false);
+    setNewLanguage('fr');
     setNewCurrency('USD');
     setNewTimezone('UTC');
     setError('');
@@ -232,12 +243,15 @@ export function CreateStoreWizard({ onCreated, triggerLabel = 'Créer une boutiq
       setError('Le type de boutique est obligatoire');
       return;
     }
+    if (!newCountry) {
+      setError('Choisis le pays de tes clients');
+      return;
+    }
     setCreating(true);
     setError('');
     try {
       const res = await storesApi.create({
         name: newName.trim(),
-        description: newDescription.trim() || undefined,
         storeType: selectedType,
         theme: selectedTheme ? (selectedTheme.theme as unknown as Record<string, unknown>) : undefined,
         country: newCountry || undefined,
@@ -284,7 +298,7 @@ export function CreateStoreWizard({ onCreated, triggerLabel = 'Créer une boutiq
       <div className="space-y-6 animate-fade-in-up">
         <WizardHeader
           step={1}
-          total={3}
+          total={2}
           back={() => setStep('idle')}
           title="Que vends-tu ?"
           subtitle="Choisis le type de produits pour cette boutique."
@@ -296,7 +310,11 @@ export function CreateStoreWizard({ onCreated, triggerLabel = 'Créer une boutiq
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => { setSelectedType(opt.id); setStep('choose-theme'); }}
+                onClick={() => {
+                  setSelectedType(opt.id);
+                  setSelectedTheme(themesForStoreType(opt.id, { founder: isFounderView })[0] || null);
+                  setStep('create-form');
+                }}
                 className={cn(
                   'group relative overflow-hidden rounded-3xl border bg-card p-6 text-left transition-all duration-300',
                   'hover:-translate-y-1 hover:shadow-xl',
@@ -354,13 +372,10 @@ export function CreateStoreWizard({ onCreated, triggerLabel = 'Créer une boutiq
     return (
       <div className="space-y-6 animate-fade-in-up">
         <WizardHeader
-          step={2}
-          total={3}
-          back={() => setStep('choose-type')}
+          back={() => setStep('create-form')}
           title="Choisis un thème"
-          subtitle={selectedType === 'physical'
-            ? 'Le look de la vitrine. Le client paie toujours à la livraison, et tu pourras changer le thème plus tard.'
-            : 'Le look de la page de vente. Tu pourras changer le thème plus tard.'}
+          subtitle="Un clic l’applique et te ramène au formulaire. Tu pourras encore le changer dans l’éditeur."
+          badge="Optionnel"
         />
         <ThemePreviewGrid
           templates={themesForStoreType(selectedType, { founder: isFounderView })}
@@ -376,11 +391,11 @@ export function CreateStoreWizard({ onCreated, triggerLabel = 'Créer une boutiq
     return (
       <div className="mx-auto max-w-2xl space-y-6 animate-fade-in-up">
         <WizardHeader
-          step={3}
-          total={3}
-          back={() => setStep('choose-theme')}
+          step={2}
+          total={2}
+          back={() => setStep('choose-type')}
           title="Nomme ta boutique"
-          subtitle="Plus qu'à choisir un nom et une description — on s'occupe du reste."
+          subtitle="Le pays fixe la devise et le fuseau. Le thème se change quand tu veux."
         />
 
         <div className="overflow-hidden rounded-2xl border border-border/60 bg-card">
@@ -418,123 +433,71 @@ export function CreateStoreWizard({ onCreated, triggerLabel = 'Créer une boutiq
                 autoFocus
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="store-desc">Description (optionnel)</Label>
-              <textarea
-                id="store-desc"
-                placeholder="Courte description affichée sur ta vitrine"
-                value={newDescription}
-                onChange={(e) => setNewDescription(e.target.value)}
-                className="flex min-h-[90px] w-full rounded-xl border border-input bg-background px-3 py-2 text-sm transition-colors focus:border-primary/40 focus:outline-none focus:ring-4 focus:ring-primary/10"
-              />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="store-country" className="text-xs">Pays des clients *</Label>
+                <select
+                  id="store-country"
+                  value={newCountry}
+                  required
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setNewCountry(v);
+                    const match = STORE_COUNTRIES.find((c) => c.code === v);
+                    if (match) {
+                      setNewCurrency(match.currency);
+                      setNewTimezone(timezoneForCountry(v));
+                    }
+                  }}
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                >
+                  <option value="">— Choisir —</option>
+                  <optgroup label="Monde arabe">
+                    {STORE_COUNTRIES.filter((c) => c.group === 'arab').map((c) => (
+                      <option key={c.code} value={c.code}>{countryName(c.code, c.label)}</option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Afrique">
+                    {STORE_COUNTRIES.filter((c) => c.group === 'africa').map((c) => (
+                      <option key={c.code} value={c.code}>{countryName(c.code, c.label)}</option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Autre">
+                    {STORE_COUNTRIES.filter((c) => c.group === 'other').map((c) => (
+                      <option key={c.code} value={c.code}>{countryName(c.code, c.label)}</option>
+                    ))}
+                  </optgroup>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="store-lang" className="text-xs">Langue de la boutique</Label>
+                <select
+                  id="store-lang"
+                  value={newLanguage}
+                  onChange={(e) => setNewLanguage(e.target.value)}
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                >
+                  {STORE_LANGUAGES.filter((l) => l.code).map((l) => (
+                    <option key={l.code} value={l.code}>{l.label}</option>
+                  ))}
+                </select>
+              </div>
             </div>
+            <p className="text-xs text-muted-foreground">
+              {newCountry
+                ? `Devise ${currencyLabel(newCurrency)}. Le fuseau suit le pays. Les deux se changent ensuite dans Identité.`
+                : 'La devise et le fuseau suivent le pays. Tu pourras les changer dans Identité.'}
+              {directionOf(newLanguage) === 'rtl' ? ' La boutique s’écrira de droite à gauche.' : ''}
+            </p>
 
-            <div className="space-y-3 rounded-xl border border-border/60 bg-muted/30 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-semibold">Marché et langue</h3>
-                  <p className="text-xs text-muted-foreground">
-                    Ces réglages seront utilisés par défaut pour générer les landing pages AI de ce store.
-                  </p>
-                </div>
-                {newLanguage && directionOf(newLanguage) === 'rtl' && (
-                  <span className="rounded-full bg-fuchsia-500/10 px-2 py-0.5 text-[10px] font-semibold text-fuchsia-700">
-                    RTL
-                  </span>
-                )}
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-border/60 px-4 py-3">
+              <div className="min-w-0">
+                <div className="text-xs text-muted-foreground">Thème</div>
+                <div className="truncate text-sm font-medium">{selectedTheme?.name || 'Thème par défaut'}</div>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="store-country" className="text-xs">Pays cible</Label>
-                  <select
-                    id="store-country"
-                    value={newCountry}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setNewCountry(v);
-                      const match = STORE_COUNTRIES.find((c) => c.code === v);
-                      if (match) {
-                        setNewCurrency(match.currency);
-                        setNewTimezone(timezoneForCountry(v));
-                        if (match.arab && !newLanguageTouched && newLanguage !== 'ar') {
-                          setNewLanguage('ar');
-                        }
-                      }
-                    }}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                  >
-                    <option value="">— Choisir —</option>
-                    <optgroup label="Monde arabe">
-                      {STORE_COUNTRIES.filter((c) => c.group === 'arab').map((c) => (
-                        <option key={c.code} value={c.code}>{c.label}</option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Afrique">
-                      {STORE_COUNTRIES.filter((c) => c.group === 'africa').map((c) => (
-                        <option key={c.code} value={c.code}>{c.label}</option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Autre">
-                      {STORE_COUNTRIES.filter((c) => c.group === 'other').map((c) => (
-                        <option key={c.code} value={c.code}>{c.label}</option>
-                      ))}
-                    </optgroup>
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="store-lang" className="text-xs">Langue</Label>
-                  <select
-                    id="store-lang"
-                    value={newLanguage}
-                    onChange={(e) => { setNewLanguage(e.target.value); setNewLanguageTouched(true); }}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                  >
-                    {STORE_LANGUAGES.map((l) => (
-                      <option key={l.code} value={l.code}>{l.label}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="store-cur" className="text-xs">Devise</Label>
-                  <select
-                    id="store-cur"
-                    value={newCurrency}
-                    onChange={(e) => setNewCurrency(e.target.value)}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                  >
-                    {STORE_CURRENCIES.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.code} — {c.label} ({c.symbol})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="store-tz" className="text-xs">Fuseau horaire du dashboard</Label>
-                  <select
-                    id="store-tz"
-                    value={newTimezone}
-                    onChange={(e) => setNewTimezone(e.target.value)}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                  >
-                    {timezoneSelectGroups().map((group) => (
-                      <optgroup key={group} label={group}>
-                        {STORE_TIMEZONES.filter((z) => z.group === group).map((z) => (
-                          <option key={z.id} value={z.id}>{z.label}</option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                  <p className="text-[11px] text-muted-foreground">
-                    « Aujourd&apos;hui » sur le dashboard suit ce fuseau, pas UTC.
-                  </p>
-                </div>
-              </div>
-              {newCountry && STORE_COUNTRIES.find((c) => c.code === newCountry)?.arab && newLanguage === 'ar' && (
-                <div className="rounded-lg border border-fuchsia-500/30 bg-fuchsia-500/5 px-3 py-2 text-xs text-fuchsia-700">
-                  Marché arabe détecté → arabe sélectionné automatiquement, layout RTL pour les landing pages.
-                </div>
-              )}
+              <Button type="button" variant="outline" size="sm" onClick={() => setStep('choose-theme')}>
+                Changer
+              </Button>
             </div>
 
             <div className="flex flex-wrap gap-2 pt-2">
@@ -545,14 +508,6 @@ export function CreateStoreWizard({ onCreated, triggerLabel = 'Créer une boutiq
               >
                 <Sparkles className="h-4 w-4" />
                 {creating ? 'Création…' : 'Créer la boutique'}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11 rounded-xl"
-                onClick={() => setStep('choose-theme')}
-              >
-                Changer le thème
               </Button>
               <Button
                 type="button"
@@ -578,12 +533,14 @@ function WizardHeader({
   back,
   title,
   subtitle,
+  badge,
 }: {
-  step: number;
-  total: number;
+  step?: number;
+  total?: number;
   back: () => void;
   title: string;
   subtitle: string;
+  badge?: string;
 }) {
   return (
     <div className="space-y-4">
@@ -591,19 +548,23 @@ function WizardHeader({
         <ArrowLeft className="h-4 w-4" /> Retour
       </Button>
       <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-primary">Étape {step}</span>
-        <span>sur {total}</span>
-        <div className="ml-2 flex flex-1 max-w-[120px] gap-1">
-          {Array.from({ length: total }).map((_, i) => (
-            <div
-              key={i}
-              className={cn(
-                'h-1 flex-1 rounded-full transition-all duration-300',
-                i < step ? 'gradient-brand' : 'bg-muted'
-              )}
-            />
-          ))}
-        </div>
+        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-primary">
+          {badge || `Étape ${step}`}
+        </span>
+        {step && total ? <span>sur {total}</span> : null}
+        {step && total ? (
+          <div className="ml-2 flex max-w-[120px] flex-1 gap-1">
+            {Array.from({ length: total }).map((_, i) => (
+              <div
+                key={i}
+                className={cn(
+                  'h-1 flex-1 rounded-full transition-all duration-300',
+                  i < step ? 'gradient-brand' : 'bg-muted'
+                )}
+              />
+            ))}
+          </div>
+        ) : null}
       </div>
       <div>
         <h2 className="text-2xl font-bold tracking-tight">{title}</h2>

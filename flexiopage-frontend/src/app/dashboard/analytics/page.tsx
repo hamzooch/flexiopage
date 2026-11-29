@@ -326,8 +326,8 @@ export default function DashboardAnalyticsPage() {
               <p className="text-xs text-muted-foreground">Cumul total de la boutique, hors filtre de période</p>
             </CardHeader>
             <CardContent className="grid grid-cols-2 gap-4 py-4 lg:grid-cols-4">
-              <FooterStat label="Ventes totales" value={formatCurrency(data.totals.totalSales, currency)} />
-              <FooterStat label="Revenu encaissé" value={formatCurrency(data.totals.totalRevenue, currency)} />
+              <FooterStat label="Ventes totales" value={formatCurrency(data.totals.totalSales, currency)} hint={data.usd ? `≈ ${formatCurrency(data.usd.totalSales, 'USD')}` : undefined} />
+              <FooterStat label="Revenu encaissé" value={formatCurrency(data.totals.totalRevenue, currency)} hint={data.usd ? `≈ ${formatCurrency(data.usd.totalRevenue, 'USD')}` : undefined} />
               <FooterStat label="Commandes" value={String(data.totals.totalOrders)} />
               <FooterStat label="Clients" value={String(data.totals.totalCustomers)} />
             </CardContent>
@@ -485,11 +485,12 @@ function Legend() {
   );
 }
 
-function FooterStat({ label, value }: { label: string; value: string }) {
+function FooterStat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="min-w-0 border-l border-border/60 pl-3 first:border-l-0 first:pl-0 lg:pl-4">
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className="mt-1 break-words text-lg font-bold tabular-nums sm:text-xl">{value}</div>
+      {hint && <div className="mt-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">{hint}</div>}
     </div>
   );
 }

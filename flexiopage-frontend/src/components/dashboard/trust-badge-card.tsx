@@ -20,6 +20,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { MediaPicker } from '@/components/dashboard/MediaPicker';
+import { imageSizes } from '@/lib/image-recommendations';
 import type { BadgeIcon, TrustBadge } from '@/lib/product-page-order';
 
 export const BADGE_ICONS: Record<BadgeIcon, typeof Truck> = {
@@ -75,18 +76,26 @@ export function TrustBadgeCard({
           )}
         </div>
         <div className="min-w-0 flex-1 space-y-2">
-          <Input
-            value={badge.label}
-            onChange={(e) => onChange({ label: e.target.value })}
-            placeholder="Livraison rapide"
-            className="h-9 text-sm font-medium"
-          />
-          <Input
-            value={badge.sublabel || ''}
-            onChange={(e) => onChange({ sublabel: e.target.value })}
-            placeholder="Sous-libellé (optionnel) — ex : 2 à 5 jours"
-            className="h-8 text-[12px]"
-          />
+          {mode === 'image' ? (
+            <p className="pt-1 text-xs leading-relaxed text-muted-foreground">
+              L&apos;image remplace le texte. Taille : {imageSizes.trustBadge.width} × {imageSizes.trustBadge.height} px.
+            </p>
+          ) : (
+            <>
+              <Input
+                value={badge.label}
+                onChange={(e) => onChange({ label: e.target.value })}
+                placeholder="Livraison rapide"
+                className="h-9 text-sm font-medium"
+              />
+              <Input
+                value={badge.sublabel || ''}
+                onChange={(e) => onChange({ sublabel: e.target.value })}
+                placeholder="Sous-libellé (optionnel) — ex : 2 à 5 jours"
+                className="h-8 text-[12px]"
+              />
+            </>
+          )}
         </div>
         <div className="flex shrink-0 flex-col gap-1">
           <button
@@ -185,8 +194,9 @@ export function TrustBadgeCard({
             storeId={storeId}
             value={badge.imageUrl}
             onChange={(url) => onChange({ imageUrl: url })}
-            shape="square"
-            helper="PNG transparent recommandé — 200×200 px minimum."
+            shape="wide"
+            imageSizeRecommendation={imageSizes.trustBadge}
+            helper="Cette image s'affiche à la place du titre et du sous-titre."
           />
         </div>
       ) : (
@@ -225,22 +235,24 @@ export function TrustBadgesPreviewStrip({ badges }: { badges: TrustBadge[] }) {
           const Icon = BADGE_ICONS[b.icon] || Truck;
           return (
             <div key={i} className="flex flex-col items-center gap-1.5 text-center">
-              <div className="grid h-10 w-10 place-items-center overflow-hidden rounded-full bg-primary/10 text-primary">
-                {b.imageUrl ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img src={b.imageUrl} alt="" className="h-full w-full object-contain" />
-                ) : (
-                  <Icon className="h-4 w-4" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <div className="truncate text-[11px] font-semibold text-foreground">
-                  {b.label || <span className="italic text-muted-foreground">Sans libellé</span>}
-                </div>
-                {b.sublabel && (
-                  <div className="truncate text-[10px] text-muted-foreground">{b.sublabel}</div>
-                )}
-              </div>
+              {b.imageUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img src={b.imageUrl} alt={b.label || ''} className="h-12 w-full rounded-lg object-contain" />
+              ) : (
+                <>
+                  <div className="grid h-10 w-10 place-items-center overflow-hidden rounded-full bg-primary/10 text-primary">
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="truncate text-[11px] font-semibold text-foreground">
+                      {b.label || <span className="italic text-muted-foreground">Sans libellé</span>}
+                    </div>
+                    {b.sublabel && (
+                      <div className="truncate text-[10px] text-muted-foreground">{b.sublabel}</div>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           );
         })}

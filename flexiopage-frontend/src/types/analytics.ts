@@ -15,6 +15,14 @@ export interface KpiValue {
 export interface StoreAnalyticsRich {
   range: RangeKey;
   currency: string;
+  /** Équivalent USD, présent seulement pour une boutique digitale hors dollar. */
+  usd?: {
+    sales: number;
+    revenue: number;
+    averageOrderValue: number;
+    totalSales: number;
+    totalRevenue: number;
+  };
   window: { from: string; to: string; timezone?: string; fromYmd?: string; toYmd?: string };
   kpis: {
     /** Sum of ALL orders' total in the window (any payment status). */
@@ -70,6 +78,15 @@ export interface StoreAnalyticsRich {
     image?: string;
     unitsSold: number;
     revenue: number;
+  }>;
+  /** Top 3 fiches ouvertes sur la période, avec le taux commandes / visites. */
+  topViewed?: Array<{
+    productId: string;
+    name: string;
+    image?: string;
+    views: number;
+    orders: number;
+    conversionRate: number;
   }>;
   paymentBreakdown: Array<{ provider: string; orders: number; revenue: number }>;
   /** Visiteurs distincts par appareil sur la fenêtre (unknown = non détecté). */

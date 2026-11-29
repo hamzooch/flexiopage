@@ -16,6 +16,7 @@ import { Store } from '../models/Store.model';
 import { StoreEvent } from '../models/StoreEvent.model';
 import { fillTimeseries, monthlyGoalWindow, resolveRange, type CustomRange, type RangeKey, type RangeWindow } from './analytics-range';
 import { resolveStoreTimeZone, utcToZonedYmd, calendarDaysInclusive } from '../utils/store-timezone';
+import { DEFAULT_AI_PRICING, getSettings } from '../models/Settings.model';
 
 export type { CustomRange, RangeKey };
 
@@ -51,6 +52,17 @@ export interface StoreAnalytics {
 export interface StoreAnalyticsRich {
   range: RangeKey;
   currency: string;
+  /**
+   * Équivalent USD du chiffre d'affaires, uniquement pour une boutique
+   * digitale dont la devise n'est pas déjà le dollar.
+   */
+  usd?: {
+    sales: number;
+    revenue: number;
+    averageOrderValue: number;
+    totalSales: number;
+    totalRevenue: number;
+  };
   window: { from: string; to: string; timezone: string; fromYmd: string; toYmd: string };
   /** Headline KPIs over [from, to], each with a delta vs the previous window. */
   kpis: {
@@ -134,6 +146,16 @@ export interface StoreAnalyticsRich {
     image?: string;
     unitsSold: number;
     revenue: number;
+  }>;
+  /** Top 3 product pages opened in the window, with orders / views. */
+  topViewed: Array<{
+    productId: string;
+    name: string;
+    image?: string;
+    views: number;
+    orders: number;
+    /** Commandes contenant le produit / visites de la fiche, en %. */
+    conversionRate: number;
   }>;
   /** Paid-orders breakdown by payment provider (Wave/OM/MTN/Moov/Card). */
   paymentBreakdown: Array<{ provider: string; orders: number; revenue: number }>;
@@ -324,7 +346,7 @@ export async function getStoreAnalyticsRich(
   custom?: CustomRange
 ): Promise<StoreAnalyticsRich> {
   const storeObjectId = new mongoose.Types.ObjectId(storeId);
-  const storeDoc = await Store.findById(storeObjectId).select('settings.currency settings.timezone goals').lean();
+  const storeDoc = await Store.findById(storeObjectId).select('storeType settings.currency settings.timezone goals').lean();
   const timeZone = resolveStoreTimeZone(storeDoc?.settings?.timezone);
   const storeCurrency: string = storeDoc?.settings?.currency || 'USD';
 
@@ -377,6 +399,7 @@ export async function getStoreAnalyticsRich(
     unpaidCheckouts,
     toConfirm,
     toShip,
+    topViewedRaw,
   ] = await Promise.all([
     // All-time totals (any status).
     Order.aggregate([
@@ -622,6 +645,21 @@ export async function getStoreAnalyticsRich(
       fulfillmentStatus: { $nin: ['cancelled', 'fulfilled'] },
       confirmationStatus: 'confirmed',
     }),
+    // Fiches les plus ouvertes sur la fenêtre. On en prend 8 pour pouvoir
+    // écarter les produits supprimés et n'en garder que 3.
+    StoreEvent.aggregate<{ _id: mongoose.Types.ObjectId; views: number }>([
+      {
+        $match: {
+          storeId: storeObjectId,
+          type: 'product_view',
+          productId: { $ne: null },
+          createdAt: { $gte: w.from, $lte: w.to },
+        },
+      },
+      { $group: { _id: '$productId', views: { $sum: 1 } } },
+      { $sort: { views: -1 } },
+      { $limit: 8 },
+    ]),
   ]);
 
   const t = totals[0] || { orders: 0, revenue: 0, sales: 0, customers: 0, currency: storeCurrency };
@@ -659,6 +697,11 @@ export async function getStoreAnalyticsRich(
     unitsSold: r.unitsSold,
     revenue: r.revenue,
   }));
+
+  const topViewed = await resolveTopViewed(
+    inWindow,
+    topViewedRaw as Array<{ _id: mongoose.Types.ObjectId; views: number }>,
+  );
 
   const sumByType = (rows: Array<{ _id: 'page_view' | 'product_view'; count: number }>) => {
     let pv = 0, pr = 0;
@@ -715,9 +758,20 @@ export async function getStoreAnalyticsRich(
   const conversionRate = curViews.pageViews === 0 ? 0 : (a.orders / curViews.pageViews) * 100;
   const prevConversionRate = prvViews.pageViews === 0 ? 0 : (p.orders / prvViews.pageViews) * 100;
 
+  const usd = await digitalRevenueUsd({
+    storeType: storeDoc?.storeType,
+    currency: storeCurrency,
+    sales: a.sales,
+    revenue: a.revenue,
+    averageOrderValue: aov,
+    totalSales: t.sales,
+    totalRevenue: t.revenue,
+  });
+
   return {
     range,
     currency,
+    ...(usd ? { usd } : {}),
     window: { from: w.from.toISOString(), to: w.to.toISOString(), timezone: timeZone, fromYmd: w.fromYmd, toYmd: w.toYmd },
     kpis: {
       // Sum of `total` across ALL orders in the window, regardless of paymentStatus.
@@ -743,6 +797,7 @@ export async function getStoreAnalyticsRich(
     timeseries,
     previousTimeseries,
     topProducts,
+    topViewed,
     paymentBreakdown: (paymentBreakdownRaw as Array<{ _id: string; orders: number; revenue: number }>).map((r) => ({
       provider: r._id || 'unknown',
       orders: r.orders,
@@ -833,6 +888,77 @@ function buildByCity(
     rows.push({ city: '__unknown__', orders: unknown.orders, revenue: unknown.revenue, delivered: unknown.delivered, pct: pctOf(unknown.orders) });
   }
   return rows;
+}
+
+/**
+ * Convertit un montant boutique en USD avec les taux plateforme
+ * (unités locales pour 1 USD). Renvoie null si la boutique n'est pas
+ * digitale, si elle est déjà en dollar, ou si le taux manque.
+ */
+/** Garde les 3 produits encore en catalogue et compte les commandes qui les contiennent. */
+async function resolveTopViewed(
+  orderMatch: Record<string, unknown>,
+  raw: Array<{ _id: mongoose.Types.ObjectId; views: number }>,
+): Promise<StoreAnalyticsRich['topViewed']> {
+  if (raw.length === 0) return [];
+  const docs = await Product.find({ _id: { $in: raw.map((r) => r._id) } }).select('name images').lean();
+  const byId = new Map(docs.map((p) => [p._id.toString(), p]));
+  const kept = raw.filter((r) => byId.has(r._id.toString())).slice(0, 3);
+  if (kept.length === 0) return [];
+  const ids = kept.map((r) => r._id);
+  const orderCounts = await Order.aggregate<{ _id: mongoose.Types.ObjectId; orders: number }>([
+    { $match: { ...orderMatch, 'items.productId': { $in: ids } } },
+    { $unwind: '$items' },
+    { $match: { 'items.productId': { $in: ids } } },
+    { $group: { _id: { order: '$_id', product: '$items.productId' } } },
+    { $group: { _id: '$_id.product', orders: { $sum: 1 } } },
+  ]);
+  const ordersById = new Map(orderCounts.map((r) => [String(r._id), r.orders]));
+  return kept.map((r) => {
+    const doc = byId.get(r._id.toString())!;
+    const orders = ordersById.get(r._id.toString()) || 0;
+    return {
+      productId: r._id.toString(),
+      name: doc.name,
+      image: doc.images?.[0],
+      views: r.views,
+      orders,
+      conversionRate: r.views === 0 ? 0 : Math.round((orders / r.views) * 1000) / 10,
+    };
+  });
+}
+
+async function digitalRevenueUsd(input: {
+  storeType?: string;
+  currency: string;
+  sales: number;
+  revenue: number;
+  averageOrderValue: number;
+  totalSales: number;
+  totalRevenue: number;
+}): Promise<StoreAnalyticsRich['usd']> {
+  if (input.storeType !== 'digital') return undefined;
+  const code = input.currency.toUpperCase();
+  if (code === 'USD') return undefined;
+  const settings = await getSettings();
+  const rates: Record<string, number> = {
+    ...DEFAULT_AI_PRICING.rates,
+    ...(settings.aiPricing?.rates || {}),
+  };
+  const convert = (amount: number): number | null => {
+    const rate = Number(rates[code]);
+    if (!Number.isFinite(rate) || rate <= 0) return null;
+    return Math.round((amount / rate) * 100) / 100;
+  };
+  const sales = convert(input.sales);
+  const revenue = convert(input.revenue);
+  const averageOrderValue = convert(input.averageOrderValue);
+  const totalSales = convert(input.totalSales);
+  const totalRevenue = convert(input.totalRevenue);
+  if (sales == null || revenue == null || averageOrderValue == null || totalSales == null || totalRevenue == null) {
+    return undefined;
+  }
+  return { sales, revenue, averageOrderValue, totalSales, totalRevenue };
 }
 
 /** "casablanca" / "casa- blanca" → "Casablanca" / "Casa- Blanca". */

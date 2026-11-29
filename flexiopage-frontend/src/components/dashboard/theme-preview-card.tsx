@@ -72,7 +72,8 @@ function ShopBar({ t, name, links = true }: { t: ThemeTokens; name: string; link
 
 type ShowcaseKind =
   | 'catalog' | 'offer' | 'editorial' | 'coast' | 'tech' | 'sport' | 'beauty'
-  | 'course' | 'split' | 'saas' | 'quiet' | 'workshop' | 'jewel' | 'wine' | 'market';
+  | 'course' | 'split' | 'saas' | 'quiet' | 'workshop' | 'jewel' | 'wine' | 'market'
+  | 'conversion';
 
 const SHOWCASE: Record<string, ShowcaseKind> = {
   comptoir: 'catalog',
@@ -86,6 +87,7 @@ const SHOWCASE: Record<string, ShowcaseKind> = {
   sage: 'course',
   nova: 'split',
   pulse: 'saas',
+  'pulse-live': 'conversion',
   maison: 'quiet',
   studio: 'quiet',
   prima: 'workshop',
@@ -94,7 +96,7 @@ const SHOWCASE: Record<string, ShowcaseKind> = {
   prism: 'market',
 };
 
-function ThemeShowcase({ template }: { template: StoreThemeTemplate }) {
+export function ThemeShowcase({ template }: { template: StoreThemeTemplate }) {
   const t = template.theme;
   const kind = SHOWCASE[template.id] || 'split';
   const radius = RADIUS_PX[t.borderRadius];
@@ -308,6 +310,65 @@ function ThemeShowcase({ template }: { template: StoreThemeTemplate }) {
         <p className="mt-1 text-[22px] uppercase leading-none tracking-[0.14em]" style={{ fontFamily: t.fontHeading }}>{template.name}</p>
         <div className="mt-3 h-px w-8" style={{ backgroundColor: t.accent }} />
         <p className="mt-2 text-[8px] uppercase tracking-[0.18em]">Millésime</p>
+      </div>
+    );
+  }
+
+  if (kind === 'conversion') {
+    // Pulse Live — live trust bar + hero + CTA + countdown en miniature.
+    // Chaque élément reflète une mécanique de conversion du vrai thème.
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" style={{ backgroundColor: t.background }}>
+        {/* Live trust bar */}
+        <div className="flex items-center justify-center gap-1.5 px-2 py-1" style={{ backgroundColor: t.foreground }}>
+          <span className="relative flex h-1.5 w-1.5">
+            <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60" />
+            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+          </span>
+          <span className="text-[7px] font-bold tabular-nums text-emerald-300">237</span>
+          <span className="text-[7px] font-medium" style={{ color: t.primaryFg, opacity: 0.7 }}>regardent</span>
+        </div>
+        {/* Hero mini */}
+        <div className="grid flex-1 grid-cols-5 items-center gap-2 px-3 py-3">
+          <div className="col-span-3">
+            <span className="inline-block px-1.5 py-0.5 text-[6px] font-black uppercase tracking-wider" style={{ backgroundColor: t.accent, color: t.foreground, borderRadius: 999 }}>
+              Nouveau
+            </span>
+            <p className="mt-1.5 text-[13px] font-black leading-[1.05]" style={{ fontFamily: t.fontHeading, color: t.foreground }}>
+              Enfin un<br />produit qui tient.
+            </p>
+            <div className="mt-1.5 flex items-center gap-1">
+              <div className="flex">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <svg key={i} viewBox="0 0 24 24" fill={t.accent} className="h-1.5 w-1.5">
+                    <path d="M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z" />
+                  </svg>
+                ))}
+              </div>
+              <span className="text-[6px] font-bold" style={{ color: t.foreground }}>4.9</span>
+            </div>
+            <span className="mt-2 inline-flex items-center gap-0.5 px-2 py-1 text-[7px] font-bold" style={{ backgroundColor: t.primary, color: t.primaryFg, borderRadius: radius }}>
+              <svg viewBox="0 0 24 24" fill="currentColor" className="h-1.5 w-1.5">
+                <path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z" />
+              </svg>
+              J&apos;achète — 49€
+            </span>
+          </div>
+          <div className="relative col-span-2 aspect-square overflow-hidden" style={{ background: shot(t, 0), borderRadius: radius }}>
+            <span className="absolute left-1 top-1 rounded-full px-1 py-0.5 text-[6px] font-black" style={{ backgroundColor: t.accent, color: t.foreground }}>
+              -35%
+            </span>
+          </div>
+        </div>
+        {/* Countdown mini */}
+        <div className="flex items-center justify-center gap-1 px-3 py-1.5" style={{ backgroundColor: t.foreground }}>
+          <span className="text-[6px] font-semibold uppercase tracking-widest" style={{ color: t.accent }}>Fin dans</span>
+          {['02', '14', '33'].map((v) => (
+            <span key={v} className="rounded px-1 py-0.5 text-[7px] font-black tabular-nums" style={{ backgroundColor: 'rgba(255,255,255,0.08)', color: t.primaryFg }}>
+              {v}
+            </span>
+          ))}
+        </div>
       </div>
     );
   }

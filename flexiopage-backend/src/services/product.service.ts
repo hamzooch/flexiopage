@@ -5,6 +5,7 @@ import {
   IProductPageSettings,
   IProductBundle,
   IProductSupplier,
+  IProductPricing,
   IProductPageVariant,
   IDigitalAsset,
   ICourseModule,
@@ -52,6 +53,8 @@ export interface CreateProductInput {
   type?: 'physical' | 'digital';
   price: number;
   compareAtPrice?: number;
+  /** Prix + stock par pays. Voir IProductPricing dans Product.model.ts. */
+  pricing?: IProductPricing[];
   cost?: number;
   shippingCost?: number;
   packagingCost?: number;

@@ -37,6 +37,11 @@ import { ProfitCalculator, EMPTY_PROFIT_INPUTS, type ProfitInputs } from '@/comp
 import { TagsInput } from '@/components/dashboard/tags-input';
 import { VariantsEditor, type ProductVariant } from '@/components/dashboard/variants-editor';
 import { ProductImagesPicker } from '@/components/dashboard/product-images-picker';
+import {
+  ProductMarketPricing,
+  type StoreMarket,
+  type MarketPricingEntry,
+} from '@/components/dashboard/product-market-pricing';
 import { ProductLivePreview } from '@/components/dashboard/product-live-preview';
 import { ProductDescriptionEditor } from '@/components/dashboard/product-description-editor';
 import { CollectionsPicker } from '@/components/dashboard/collections-picker';
@@ -98,6 +103,8 @@ export default function EditProductPage() {
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [compareAtPrice, setCompareAtPrice] = useState('');
+  const [pricing, setPricing] = useState<MarketPricingEntry[]>([]);
+  const [storeMarkets, setStoreMarkets] = useState<StoreMarket[]>([]);
   const [type, setType] = useState<'physical' | 'digital'>('physical');
   const [stock, setStock] = useState('0');
   const [trackInventory, setTrackInventory] = useState(true);
@@ -188,6 +195,20 @@ export default function EditProductPage() {
         setDescription((p.description as string) || '');
         setPrice(String(p.price ?? ''));
         setCompareAtPrice(p.compareAtPrice ? String(p.compareAtPrice) : '');
+        // Prix par pays — on normalise les codes pays/devise en majuscules
+        // pour matcher ce que le backend sanitize avant de persister.
+        setPricing(
+          Array.isArray(p.pricing)
+            ? (p.pricing as Array<Record<string, unknown>>).map((e) => ({
+                country: String(e.country || '').toUpperCase(),
+                currency: String(e.currency || '').toUpperCase(),
+                price: Number(e.price) || 0,
+                compareAtPrice: typeof e.compareAtPrice === 'number' ? e.compareAtPrice : undefined,
+                stock: typeof e.stock === 'number' ? e.stock : undefined,
+                available: e.available !== false,
+              }))
+            : [],
+        );
         setType((p.type as 'physical' | 'digital') || 'physical');
         setStock(String(p.stock ?? '0'));
         setTrackInventory(p.trackInventory !== false);
@@ -243,7 +264,13 @@ export default function EditProductPage() {
           slug?: string;
           customDomain?: string;
           customDomainVerified?: boolean;
-          markets?: Array<{ delivery?: { provider?: string; enabled?: boolean } }>;
+          markets?: Array<{
+            country?: string;
+            currency?: string;
+            enabled?: boolean;
+            isDefault?: boolean;
+            delivery?: { provider?: string; enabled?: boolean };
+          }>;
           integrations?: { delivery?: { provider?: string; enabled?: boolean } };
           settings?: {
             currency?: string;
@@ -260,6 +287,21 @@ export default function EditProductPage() {
           ) ||
           !!(s?.integrations?.delivery?.enabled && s.integrations.delivery.provider && SKU_PROVIDERS.has(s.integrations.delivery.provider));
         setLogisticsActive(logi);
+        // Marchés exploitables par l'éditeur Prix par pays : il faut au moins
+        // le country + currency (et enabled !== false). Les marchés sans ces
+        // champs viennent en général d'un vieux doc — on les ignore poliment.
+        setStoreMarkets(
+          (s?.markets || [])
+            .filter((m): m is { country: string; currency: string; enabled?: boolean; isDefault?: boolean } =>
+              typeof m?.country === 'string' && !!m.country && typeof m?.currency === 'string' && !!m.currency,
+            )
+            .map((m) => ({
+              country: m.country.toUpperCase(),
+              currency: m.currency.toUpperCase(),
+              enabled: m.enabled !== false,
+              isDefault: !!m.isDefault,
+            })),
+        );
         if (s?.settings?.currency) setCurrency(s.settings.currency);
         if (s?.slug) setStoreSlug(s.slug);
         setStoreCustomDomain(s?.customDomain || undefined);
@@ -301,6 +343,7 @@ export default function EditProductPage() {
         description: description.trim() || undefined,
         price: parseFloat(price) || 0,
         compareAtPrice: parseFloat(compareAtPrice) || undefined,
+        pricing,
         type,
         stock: parseInt(stock, 10) || 0,
         trackInventory: type === 'physical' ? trackInventory : false,
@@ -838,6 +881,21 @@ export default function EditProductPage() {
             </CardContent>
           </Card>
 
+          {/* ── 3bis. Prix par pays (multi-marché) ─────────────
+              Visible dès qu'au moins un marché est actif sur la boutique.
+              Fallback silencieux sur le prix global quand un pays n'a
+              pas d'entrée — c'est documenté dans la description de la card. */}
+          {type === 'physical' && (
+            <ProductMarketPricing
+              markets={storeMarkets}
+              value={pricing}
+              onChange={setPricing}
+              basePrice={parseFloat(price) || 0}
+              baseCompareAtPrice={parseFloat(compareAtPrice) || undefined}
+              baseStock={parseInt(stock, 10) || 0}
+            />
+          )}
+
           {/* ── 4. Variantes ───────────────────────────────── */}
           <Card>
             <CardHeader>
@@ -1221,6 +1279,7 @@ export default function EditProductPage() {
               value={pageVariants}
               onChange={setPageVariants}
               storeId={storeId}
+              productId={productId}
               storeSlug={storeSlug}
               productSlug={slug}
               currency={currency}

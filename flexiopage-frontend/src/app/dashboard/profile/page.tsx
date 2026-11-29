@@ -236,7 +236,7 @@ export default function ProfilePage() {
   }, [searchParams]);
 
   function handleStoreCreated(newId: string) {
-    loadStores().then(() => router.push('/dashboard'));
+    loadStores().then(() => router.push(`/dashboard/stores/${newId}`));
     setCurrentStore(newId);
     setAutoStartCreate(false);
   }

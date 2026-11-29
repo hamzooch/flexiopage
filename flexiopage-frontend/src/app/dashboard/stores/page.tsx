@@ -89,7 +89,7 @@ export default function MyStoresPage() {
       setStores(((res.data as { stores: StoreDoc[] }).stores) || []);
     });
     setCurrentStore(newId);
-    router.push('/dashboard');
+    router.push(`/dashboard/stores/${newId}`);
   }
 
   function pickStore(storeId: string) {

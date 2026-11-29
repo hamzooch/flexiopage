@@ -121,4 +121,12 @@ export const imageSizes = {
     maxFileSizeKb: 150,
     formats: ['JPG', 'WebP'],
   } as ImageSizeRecommendation,
+
+  /** Badge de la fiche produit, affiché à la place du texte. */
+  trustBadge: {
+    width: 640,
+    height: 160,
+    maxFileSizeKb: 200,
+    formats: ['PNG', 'JPG', 'WebP'],
+  } as ImageSizeRecommendation,
 };

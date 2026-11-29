@@ -48,6 +48,7 @@ const RESERVED_TOP_LEVEL = new Set([
   'data-deletion',
   'support',         // page publique de contact + formulaire support@flexiopage.com
   'exemples',        // pages produit de démonstration (casque, écouteurs, montre)
+  'theme-preview',   // bibliothèque publique des thèmes
   'geo-blocked', // écran « boutique fermée dans ce pays » — pas une boutique
   // Next.js + framework
   '_next',

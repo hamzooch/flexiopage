@@ -78,6 +78,7 @@ import {
   ShoppingBag,
   Receipt,
   PartyPopper,
+  ListChecks,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -122,7 +123,9 @@ import {
   SETTINGS_CURRENCIES,
   SETTINGS_LANGUAGES,
   directionOf,
+  frenchCountryName,
 } from '@/components/dashboard/store-editor';
+import { StoreSetupGuide } from '@/components/dashboard/store-setup-guide';
 import { timezoneForCountry, STORE_TIMEZONES, timezoneSelectGroups } from '@/lib/store-timezone';
 import { ThemePaletteEditor } from '@/components/dashboard/theme-palette-editor';
 import { ThemeFontEditor } from '@/components/dashboard/theme-font-editor';
@@ -136,10 +139,13 @@ import {
 } from '@/lib/section-order';
 import {
   DEFAULT_PRODUCT_PAGE_ORDER,
+  defaultBadgesForStoreType,
   resolveProductPageOrder,
   type ProductPageSectionId,
   type ProductPageSettings,
+  type TrustBadge,
 } from '@/lib/product-page-order';
+import { TrustBadgeCard, TrustBadgesPreviewStrip } from '@/components/dashboard/trust-badge-card';
 import {
   STORE_THEME_TEMPLATES,
   themesForStoreType,
@@ -159,7 +165,7 @@ interface BlockDef {
   id: string;
   label: string;
   icon: typeof SettingsIcon;
-  group: 'identity' | 'header' | 'home' | 'conversion' | 'footer' | 'advanced';
+  group: 'start' | 'identity' | 'header' | 'home' | 'conversion' | 'footer' | 'advanced';
   /** `inline` = formulaire dans le centre ; `link` = bouton ouvrant la sous-page. */
   mode: BlockMode;
   /** Pour `mode='link'` : segment relatif après /dashboard/stores/[storeId]/ */
@@ -171,6 +177,7 @@ interface BlockDef {
 }
 
 const BLOCKS: BlockDef[] = [
+  { id: 'setup',     label: 'Démarrage',    icon: ListChecks,   group: 'start', mode: 'inline', hint: 'Les étapes pour ouvrir la boutique.' },
   { id: 'identity',  label: 'Identité',     icon: SettingsIcon, group: 'identity', mode: 'inline', hint: 'Nom, pays cible et accès par pays.' },
   { id: 'theme',     label: 'Thème',        icon: Palette,      group: 'identity', mode: 'inline', hint: 'Couleurs et look de la vitrine.' },
   { id: 'branding',  label: 'Logo',         icon: ImageIcon,    group: 'identity', mode: 'inline', hint: 'Logo et icône du navigateur.' },
@@ -202,6 +209,7 @@ const BLOCKS: BlockDef[] = [
 ];
 
 const GROUP_LABELS: Record<BlockDef['group'], string> = {
+  start: 'Démarrage',
   identity: 'Boutique',
   header: 'En-tête',
   home: 'Accueil',
@@ -283,7 +291,7 @@ export default function StoreEditPage() {
   // vendeur clique ensuite un autre item dans le menu.
   const [activeBlock, setActiveBlock] = useState<string | null>(() => {
     const q = searchParams?.get('block');
-    return q && q.trim() ? q : 'hero';
+    return q && q.trim() ? q : 'setup';
   });
   // Onglet visible en dessous de lg — le layout desktop met les 3 zones
   // (rail / éditeur / aperçu) côte à côte, mais en mobile on n'a la place
@@ -701,6 +709,19 @@ export default function StoreEditPage() {
             mobileTab === 'editor' ? 'flex w-full' : 'hidden md:flex',
           )}
         >
+          {currentBlock && (
+            <button
+              type="button"
+              onClick={() => setMobileTab('blocks')}
+              className="flex shrink-0 items-center justify-between gap-3 border-b border-border/60 px-4 py-2.5 text-left md:hidden"
+            >
+              <span className="min-w-0">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Section</span>
+                <span className="block truncate text-sm font-medium">{currentBlock.label}</span>
+              </span>
+              <span className="shrink-0 text-xs font-semibold text-primary">Changer</span>
+            </button>
+          )}
           {currentBlock ? (
             <BlockEditor
               block={currentBlock}
@@ -738,6 +759,21 @@ export default function StoreEditPage() {
           path={previewPath}
         />
       </div>
+
+      {dirty && (
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border/60 bg-card px-4 py-3 sm:px-6">
+          <p className="text-sm font-medium">Modifications non enregistrées</p>
+          <Button
+            type="button"
+            onClick={handleSave}
+            disabled={saving}
+            className="h-9 gap-1.5 rounded-lg gradient-brand text-white shadow-md shadow-primary/25 hover:opacity-95"
+          >
+            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+            {saving ? 'Enregistrement…' : 'Enregistrer'}
+          </Button>
+        </div>
+      )}
 
       {/* Theme picker modal */}
       {themePickerOpen && (
@@ -826,7 +862,7 @@ function BlockList({
 
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
-  const groups: Array<BlockDef['group']> = ['identity', 'conversion', 'home', 'header', 'footer', 'advanced'];
+  const groups: Array<BlockDef['group']> = ['start', 'identity', 'conversion', 'home', 'header', 'footer', 'advanced'];
 
   return (
     <aside
@@ -984,6 +1020,7 @@ function BlockEditor(ctx: EditorCtx) {
 
   // Editor inline — dispatch selon le bloc.
   switch (block.id) {
+    case 'setup':     return <StoreSetupGuide store={ctx.store} onOpen={ctx.setActiveBlock} />;
     case 'identity':  return <IdentityEditor {...ctx} />;
     case 'theme':     return <ThemeEditor {...ctx} />;
     case 'branding':  return <BrandingEditor {...ctx} />;
@@ -1112,7 +1149,7 @@ function GeoAccessEditor({
                     checked={checked}
                     onChange={() => toggleCountry(country.code)}
                   />
-                  <span>{country.label}</span>
+                  <span>{frenchCountryName(country.code, country.label)}</span>
                   <span className="text-[11px] text-muted-foreground">{country.code}</span>
                 </label>
               );
@@ -1221,7 +1258,7 @@ function IdentityEditor({ block, store, setStore, markDirty }: EditorCtx) {
             className="min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
           />
         </Field>
-        <Field label="Pays cible" hint="Alimente la génération AI et pré-remplit devise, langue et fuseau.">
+        <Field label="Pays cible" hint="La devise et le fuseau suivent ce pays. La langue se choisit à part.">
           <select
             value={country}
             onChange={(e) => {
@@ -1230,27 +1267,23 @@ function IdentityEditor({ block, store, setStore, markDirty }: EditorCtx) {
               const patch: Record<string, unknown> = { country: v || undefined };
               if (match?.currency) patch.currency = match.currency;
               if (v) patch.timezone = timezoneForCountry(v);
-              if (match?.arab && language !== 'ar') {
-                patch.language = 'ar';
-                patch.direction = 'rtl';
-              }
               patchSettings(patch);
             }}
             className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
           >
             <optgroup label="Monde arabe">
               {SETTINGS_COUNTRIES.filter((c) => c.group === 'arab').map((c) => (
-                <option key={c.code} value={c.code}>{c.label}</option>
+                <option key={c.code} value={c.code}>{frenchCountryName(c.code, c.label)}</option>
               ))}
             </optgroup>
             <optgroup label="Afrique">
               {SETTINGS_COUNTRIES.filter((c) => c.group === 'africa').map((c) => (
-                <option key={c.code} value={c.code}>{c.label}</option>
+                <option key={c.code} value={c.code}>{frenchCountryName(c.code, c.label)}</option>
               ))}
             </optgroup>
             <optgroup label="Autre">
               {SETTINGS_COUNTRIES.filter((c) => c.group === 'other').map((c) => (
-                <option key={c.code || 'none'} value={c.code}>{c.label}</option>
+                <option key={c.code || 'none'} value={c.code}>{frenchCountryName(c.code, c.label)}</option>
               ))}
             </optgroup>
           </select>
@@ -2441,6 +2474,12 @@ function ProductPageEditor({ block, storeId, store, setStore, markDirty }: Edito
   function setOrder(next: ProductPageSectionId[]) {
     patchPp({ ...pp, sectionOrder: next });
   }
+  const badges: TrustBadge[] = (pp.badges && pp.badges.length > 0)
+    ? pp.badges
+    : defaultBadgesForStoreType(store.storeType);
+  function setBadges(next: TrustBadge[]) {
+    patchPp({ ...pp, badges: next });
+  }
 
   return (
     <div className="flex flex-1 flex-col">
@@ -2571,13 +2610,60 @@ function ProductPageEditor({ block, storeId, store, setStore, markDirty }: Edito
           </Button>
         </div>
 
-        <div className="rounded-lg border border-border/60 bg-muted/20 p-3 text-xs text-muted-foreground">
-          Pour personnaliser les badges, paramétrer le timer, ou choisir la palette de couleurs de la page produit :
-          {' '}
-          <Link href={`/dashboard/stores/${storeId}/product-page`} className="font-semibold text-primary hover:underline">
-            Ouvrir l&apos;éditeur avancé →
-          </Link>
-        </div>
+        {pp.showBadges !== false && (
+          <div className="space-y-3">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Textes des badges
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Ces badges s&apos;affichent sur toutes les fiches produit. Choisis « Image custom » pour remplacer le texte par une image. Taille : {imageSizes.trustBadge.width} × {imageSizes.trustBadge.height} px.
+              </p>
+            </div>
+            {badges.map((b, i) => (
+              <TrustBadgeCard
+                key={i}
+                badge={b}
+                index={i}
+                total={badges.length}
+                storeId={storeId}
+                onChange={(patch) => {
+                  const next = badges.slice();
+                  next[i] = { ...next[i], ...patch };
+                  setBadges(next);
+                }}
+                onRemove={() => setBadges(badges.filter((_, idx) => idx !== i))}
+                onMove={(dir) => {
+                  const swap = i + dir;
+                  if (swap < 0 || swap >= badges.length) return;
+                  const next = badges.slice();
+                  [next[i], next[swap]] = [next[swap], next[i]];
+                  setBadges(next);
+                }}
+              />
+            ))}
+            <TrustBadgesPreviewStrip badges={badges} />
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setBadges([...badges, { icon: 'shield', label: 'Nouveau badge' }])}
+              >
+                <Plus className="mr-1.5 h-3.5 w-3.5" />
+                Ajouter un badge
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setBadges(defaultBadgesForStoreType(store.storeType))}
+              >
+                Remettre les 3 textes par défaut
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
