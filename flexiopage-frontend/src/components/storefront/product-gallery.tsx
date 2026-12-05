@@ -22,6 +22,7 @@ import { IMAGE_BLUR_DATA_URL } from '@/lib/image-placeholder';
 import { lockBodyScroll } from '@/lib/scroll-lock';
 import type { ThemeTokens } from '@/data/store-themes';
 import { WishlistButton } from '@/components/storefront/wishlist-button';
+import { ShareButton } from '@/components/storefront/share-button';
 
 interface Props {
   images: string[];
@@ -36,6 +37,7 @@ interface Props {
   isDigital: boolean;
   kindMeta: { icon: string; label: string } | null;
   storeSlug: string;
+  storeName?: string;
   wishlistItem: {
     id: string;
     slug: string;
@@ -66,6 +68,7 @@ export function ProductGallery({
   isDigital,
   kindMeta,
   storeSlug,
+  storeName,
   wishlistItem,
 }: Props) {
   const badgeAnimClass = discountBadgeAnimClass(discountAnim);
@@ -194,7 +197,16 @@ export function ProductGallery({
                 </span>
               )}
               {i === safeIndex && (
-                <div className="absolute bottom-3 right-3 z-10">
+                <div className="absolute bottom-3 right-3 z-10 flex items-center gap-2">
+                  <ShareButton
+                    storeSlug={storeSlug}
+                    storeName={storeName}
+                    productSlug={wishlistItem.slug}
+                    productName={wishlistItem.name}
+                    price={wishlistItem.price}
+                    currency={wishlistItem.currency}
+                    size="md"
+                  />
                   <WishlistButton storeSlug={storeSlug} size="md" item={wishlistItem} />
                 </div>
               )}
@@ -258,7 +270,16 @@ export function ProductGallery({
               −{discountPct}%
             </span>
           )}
-          <div className="absolute bottom-4 right-4 z-10">
+          <div className="absolute bottom-4 right-4 z-10 flex items-center gap-2">
+            <ShareButton
+              storeSlug={storeSlug}
+              storeName={storeName}
+              productSlug={wishlistItem.slug}
+              productName={wishlistItem.name}
+              price={wishlistItem.price}
+              currency={wishlistItem.currency}
+              size="md"
+            />
             <WishlistButton storeSlug={storeSlug} size="md" item={wishlistItem} />
           </div>
           {isDigital && kindMeta && (

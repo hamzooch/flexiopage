@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { formatCurrency } from '@/lib/utils';
+import type { Metadata } from 'next';
+import { formatCurrency, mediaUrl } from '@/lib/utils';
 import { renderMarkdown } from '@/lib/markdown';
 import {
   resolveProductPageOrder,
@@ -180,6 +181,58 @@ function assetIcon(kind: DigitalAsset['kind']): string {
     case 'image': return '🖼️';
     case 'link':  return '🔗';
     default:      return '📄';
+  }
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { storeSlug, productSlug } = await params;
+  const apiBase = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+  try {
+    const [pRes, sRes] = await Promise.all([
+      fetch(`${apiBase}/api/public/stores/${storeSlug}/products/${productSlug}`, { cache: 'no-store' }),
+      fetch(`${apiBase}/api/public/store-by-slug/${storeSlug}`, { next: { revalidate: 60, tags: [`store:${storeSlug}`] } }),
+    ]);
+    if (!pRes.ok) return {};
+    const { product } = (await pRes.json()) as { product?: ProductDoc };
+    if (!product) return {};
+    const storeBody = sRes.ok ? ((await sRes.json()) as { store?: StoreDoc }) : null;
+    const store = storeBody?.store;
+
+    const title = product.seoTitle || product.name;
+    const description =
+      product.seoDescription ||
+      (product.description ? product.description.replace(/<[^>]+>/g, '').slice(0, 160) : undefined) ||
+      (store?.name ? `${product.name} — disponible sur ${store.name}` : product.name);
+    const image = mediaUrl(product.images?.[0]);
+    const currency = store?.settings?.currency || 'USD';
+
+    return {
+      title: { absolute: `${product.name}${store?.name ? ` — ${store.name}` : ''}` },
+      description,
+      openGraph: {
+        type: 'website',
+        title: product.name,
+        description,
+        siteName: store?.name,
+        ...(image ? { images: [{ url: image, alt: product.name }] } : {}),
+      },
+      twitter: {
+        card: image ? 'summary_large_image' : 'summary',
+        title: product.name,
+        description,
+        ...(image ? { images: [image] } : {}),
+      },
+      // OG product-specific tags — picked up by WhatsApp/iMessage rich preview
+      // and by Pinterest Rich Pins when the image is set.
+      other: {
+        'product:price:amount': String(product.price),
+        'product:price:currency': currency,
+        'og:price:amount': String(product.price),
+        'og:price:currency': currency,
+      },
+    };
+  } catch {
+    return {};
   }
 }
 
@@ -406,6 +459,7 @@ export default async function PublicProductPage({ params, searchParams }: Props)
               isDigital={isDigital}
               kindMeta={kindMeta ? { icon: kindMeta.icon, label: kindMeta.label } : null}
               storeSlug={storeSlug}
+              storeName={store?.name}
               wishlistItem={{
                 id: product._id,
                 slug: product.slug,
